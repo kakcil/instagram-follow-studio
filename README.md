@@ -15,7 +15,7 @@
   <a href="#need-help">Need help?</a>
 </p>
 
-Follow Studio **v4.2.5** includes a follow queue, an archive-based unfollow list, relationship history, and a tool to unsend your messages in one Instagram conversation.
+Follow Studio **v4.2.6** includes a follow queue, an archive-based unfollow list, relationship history, and a tool to unsend your messages in one Instagram conversation.
 
 **For desktop Chrome and Brave.** The extension follows Instagram’s Turkish or English interface language. You do not need Violentmonkey for the browser extension.
 

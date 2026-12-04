@@ -90,6 +90,39 @@ test('new ZIP replaces stale data, merges follower parts, preserves protection a
   assert.equal(store.get(cacheKey).followingNames.includes('fixture_stale'), false);
 });
 
+test('a date-limited follower export blocks the unfollow queue instead of listing old mutual follows', async t => {
+  const store = new Map();
+  const {dom, w, panel} = setup(store);
+  t.after(() => dom.window.close());
+  const day = 86400, end = 1_800_000_000, start = end - 355 * day;
+  const row = (name, timestamp) => ({title: '', string_list_data: [{value: name, timestamp}]});
+  const followingRow = (name, timestamp) => ({title: name, string_list_data: [{href: `https://www.instagram.com/_u/${name}`, timestamp}]});
+  const old = Array.from({length: 12}, (_, i) => followingRow(`fixture_old_${i}`, start - (400 + i) * day));
+  const bytes = zipJson({
+    'connections/followers_and_following/followers_1.json': [row('fixture_recent', start), row('fixture_latest', end)],
+    'connections/followers_and_following/following.json': {relationships_following: [...old, followingRow('fixture_recent', end)]}
+  });
+  await panel.querySelector('[data-zip]').onchange({target: {files: [new w.File([bytes], 'synthetic.zip')]}});
+  const saved = store.get(cacheKey);
+  assert.match(saved.archiveWarning, /Tüm zamanlar/);
+  assert.match(panel.querySelector('[data-caption]').textContent, /tarih aralığıyla indirilmiş/);
+  assert.equal(panel.querySelector('[data-start]').disabled, true);
+
+  // A list saved by an earlier version is flagged again when the panel reloads.
+  store.set(cacheKey, {...saved, archiveWarning: ''});
+  const reloaded = setup(store);
+  t.after(() => reloaded.dom.window.close());
+  assert.match(store.get(cacheKey).archiveWarning, /Tüm zamanlar/);
+
+  // Complete all-time exports with mutual old follows stay usable.
+  const complete = zipJson({
+    'connections/followers_and_following/followers_1.json': [row('fixture_recent', start - 2000 * day)],
+    'connections/followers_and_following/following.json': {relationships_following: [...old, followingRow('fixture_recent', end)]}
+  });
+  await panel.querySelector('[data-zip]').onchange({target: {files: [new w.File([complete], 'synthetic.zip')]}});
+  assert.equal(store.get(cacheKey).archiveWarning, '');
+});
+
 test('not-found moves to retry section, generic errors stay main, retry only processes selected section', async t => {
   const store = new Map([[cacheKey, archive(['fixture_missing', 'fixture_error', 'fixture_success'])]]);
   const {dom, w, panel} = setup(store);

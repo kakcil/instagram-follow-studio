@@ -31,7 +31,8 @@ function relationshipChanges(previous, current) {
     followers.has(name) && !following.has(name));
   return [
     ...lostFollowers.map(name => ({name, type: 'lost_follower', wasMutual: previousFollowing.has(name),
-      stillFollowing: following.has(name)})),
+      stillFollowing: following.has(name),
+      ...(previous.followerTimes?.[name] ? {followedYouAt: previous.followerTimes[name]} : {})})),
     ...lostMutualOnly.map(name => ({name, type: 'mutual_ended', wasMutual: true}))
   ].map(event => ({...event, from: previous.at, to: current.at}));
 }
@@ -71,6 +72,19 @@ function verifiedRelationshipPhotos(names, photos) {
 
 async function handleRelationships(message, sender) {
   if (sender.frameId !== 0) throw new Error('Tarama ana sekmeden başlatılmalı.');
+  if (message.type === 'relationships-open') {
+    const names = Array.isArray(message.names) ? [...new Set(message.names)] : [];
+    if (!names.length || names.length > 50 || !names.every(name => typeof name === 'string' && normalizeFollowName(name) === name)) {
+      throw new Error('Açılacak hesap listesi geçersiz.');
+    }
+    let index = sender.tab?.index;
+    for (const name of names) {
+      await chrome.tabs.create({url: 'https://www.instagram.com/' + name + '/', active: false,
+        ...(sender.tab?.windowId !== undefined ? {windowId: sender.tab.windowId} : {}),
+        ...(Number.isInteger(index) ? {index: ++index} : {})});
+    }
+    return {opened: names.length};
+  }
   if (message.type !== 'relationships-state' && message.type !== 'relationships-import') {
     await stopLegacyRelationshipScan();
     throw new Error('Otomatik canlı tarama kapatıldı.');
@@ -92,8 +106,25 @@ async function handleRelationships(message, sender) {
   }
   if (!validRelationshipList(message.followers, message.followers?.length) ||
       !validRelationshipList(message.following, message.following?.length)) throw new Error('Arşivdeki kullanıcı listeleri geçersiz.');
+  const followerSet = new Set(message.followers);
+  const times = message.followerTimes && typeof message.followerTimes === 'object' ? Object.entries(message.followerTimes) : [];
+  if (!times.every(([name, time]) => followerSet.has(name) && Number.isSafeInteger(time) && time > 0)) {
+    throw new Error('Arşivdeki takip tarihleri geçersiz.');
+  }
+  // Custom date ranges can be longer than a year. Real losses leave some old followers behind;
+  // a date cutoff removes every follower from before the new archive's oldest record.
+  const baseline = saved?.latest.source === 'archive' ? saved.latest : undefined;
+  const oldestNew = times.length ? Math.min(...times.map(([, time]) => time)) : 0;
+  if (oldestNew && baseline?.followerTimes) {
+    const older = Object.entries(baseline.followerTimes).filter(([, time]) => time < oldestNew - 30 * 86400000);
+    if (older.length >= 10 && older.every(([name]) => !followerSet.has(name))) {
+      throw new Error('Bu ZIP tarih aralığıyla indirilmiş: takipçi listesi ' + new Date(oldestNew).toLocaleDateString('tr-TR') +
+        ' tarihinden başlıyor. Eski takipçiler eksik olduğu için karşılaştırma yanlış olur. Instagram’dan “Tüm zamanlar” seçerek yeniden indir.');
+    }
+  }
   const snapshot = {at: message.at, followers: message.followers.slice().sort(),
-    following: message.following.slice().sort(), source: 'archive'};
+    following: message.following.slice().sort(), source: 'archive',
+    ...(times.length ? {followerTimes: Object.fromEntries(times)} : {})};
   const changes = await saveRelationshipSnapshot(data, saved, account, username, snapshot);
   await chrome.storage.local.set({[relationshipJobKey]: {account, username, running: false,
     status: saved?.latest.source === 'archive' ? 'Arşiv kaydedildi. ' + changes + ' değişiklik bulundu.' : 'İlk arşiv kaydı oluşturuldu.'}});

@@ -99,7 +99,7 @@ replace('\n})();', `\n  async function readRelationshipArchive(file) {
       throw new Error('Takipçi dosyalarının parçaları eksik veya birden fazla hesap karışmış.');
     }
     async function namesFrom(paths, property) {
-      const names = new Set();
+      const names = new Map();
       for (const path of paths) {
         const data = JSON.parse(await zip.files[path].async('string'));
         const rows = Array.isArray(data) ? data : data[property];
@@ -108,13 +108,28 @@ replace('\n})();', `\n  async function readRelationshipArchive(file) {
           const item = row.string_list_data?.[0];
           const value = item?.value || row.title || item?.href;
           if (typeof value !== 'string' || !value.trim()) throw new Error('Arşivde geçersiz kullanıcı kaydı.');
-          names.add(parseName(value));
+          const name = parseName(value);
+          const time = Number(item?.timestamp) * 1000;
+          names.set(name, Math.max(names.get(name) || 0, Number.isSafeInteger(time) && time > 0 ? time : 0));
         }
       }
-      return [...names];
+      return names;
     }
-    return {followers: await namesFrom(followerFiles, 'relationships_followers'),
-      following: await namesFrom(followingFiles, 'relationships_following')};
+    const followers = await namesFrom(followerFiles, 'relationships_followers');
+    const following = await namesFrom(followingFiles, 'relationships_following');
+    const followerTimes = [...followers.values()].filter(Boolean);
+    const followingTimes = [...following.values()].filter(Boolean);
+    const newest = Math.max(0, ...followerTimes, ...followingTimes);
+    // A date-ranged export drops older followers but keeps the full following list.
+    const oldestFollower = followerTimes.length ? Math.min(...followerTimes) : 0;
+    const day = 86400000;
+    if (oldestFollower && newest - oldestFollower <= 400 * day &&
+        followingTimes.filter(time => time < oldestFollower - 30 * day).length >= 10) {
+      throw new Error('Bu ZIP tarih aralığıyla indirilmiş: takipçi listesi ' + new Date(oldestFollower).toLocaleDateString(locale()) +
+        ' tarihinden başlıyor. Eski takipçiler eksik olduğu için karşılaştırma yanlış olur. Instagram’dan “Tüm zamanlar” seçerek yeniden indir.');
+    }
+    return {followers: [...followers.keys()], following: [...following.keys()],
+      followerTimes: Object.fromEntries([...followers].filter(([, time]) => time)), newest};
   }
   FollowStudioQueue.attach(panel, refreshLists, readRelationshipArchive);
   let profileDetailsRevision = 0;

@@ -1495,6 +1495,87 @@ test('relationship ZIP import compares complete archives using their supplied da
   assert.match(form.querySelector('[data-relationship-import-status]').textContent, /parçaları eksik/);
 });
 
+test('relationship archives keep follow dates, separate who you still follow and open listed profiles', async t => {
+  const env = environment();
+  const day = 86400000, initial = Date.now() - 10 * day;
+  const since = initial - 30 * day;
+  const send = (followers, following, at, followerTimes) => env.send({type: 'relationships-import', username: 'owner',
+    expectedAccount: {id: '1001', storeId: '0'}, allTime: true, at, followers, following, followerTimes});
+  assert.equal((await send(['fixture_both', 'fixture_still', 'fixture_plain'], ['fixture_both', 'fixture_still'], initial,
+    {fixture_both: since, fixture_still: since, fixture_plain: since})).ok, true);
+  assert.equal((await send([], ['fixture_still'], initial + day)).changes, 3);
+  const events = env.local[relationshipsKey].accounts[0].events;
+  assert.equal(events.find(event => event.name === 'fixture_still').followedYouAt, since);
+  assert.equal((await send([], [], initial + 2 * day, {fixture_missing: since})).ok, false, 'Times must belong to followers');
+  // A later archive cut by a custom date range drops every older follower at once.
+  const cutEnv = environment();
+  const oldNames = Array.from({length: 12}, (_, i) => 'fixture_old_' + i);
+  const cutSend = (followers, at, followerTimes) => cutEnv.send({type: 'relationships-import', username: 'owner',
+    expectedAccount: {id: '1001', storeId: '0'}, allTime: true, at, followers, following: [], followerTimes});
+  assert.equal((await cutSend([...oldNames, 'fixture_new'], initial,
+    {...Object.fromEntries(oldNames.map(name => [name, since - 900 * day])), fixture_new: since})).ok, true);
+  const cut = await cutSend(['fixture_new'], initial + day, {fixture_new: since});
+  assert.equal(cut.ok, false);
+  assert.match(cut.error, /tarih aralığıyla/);
+  assert.equal((await cutSend(['fixture_old_0', 'fixture_new'], initial + day,
+    {fixture_old_0: since - 900 * day, fixture_new: since})).changes, 11, 'Real losses still record');
+
+  const {dom, panel} = await app(env);
+  t.after(() => dom.window.close());
+  panel.querySelector('[data-open]').click();
+  panel.querySelector('#studio-tab-relationships').click();
+  await new Promise(resolve => setImmediate(resolve));
+  const view = panel.querySelector('#studio-view-relationships');
+  const filter = view.querySelector('[data-relationship-filter]');
+  const names = () => [...view.querySelectorAll('[data-relationship-events] a')].map(link => link.textContent).sort();
+  filter.value = 'still_following'; filter.dispatchEvent(new dom.window.Event('change'));
+  assert.deepEqual(names(), ['@fixture_still']);
+  assert.match(view.querySelector('[data-relationship-events]').textContent, /sen hâlâ takip ediyorsun.*Seni takip etmeye başladığı tarih/);
+  filter.value = 'both_ended'; filter.dispatchEvent(new dom.window.Event('change'));
+  assert.deepEqual(names(), ['@fixture_both']);
+
+  const before = env.tabs.size;
+  await view.querySelector('[data-relationship-open]').onclick();
+  const opened = [...env.tabs.values()].slice(before);
+  assert.deepEqual(opened.map(tab => [tab.url, tab.active]), [['https://www.instagram.com/fixture_both/', false]]);
+  assert.equal((await env.send({type: 'relationships-open', names: ['bad name']})).ok, false);
+});
+
+test('relationship ZIP import rejects date-ranged exports and fills the archive date', async t => {
+  const env = environment();
+  const {dom, w, panel} = await app(env);
+  t.after(() => dom.window.close());
+  panel.querySelector('[data-open]').click();
+  panel.querySelector('#studio-tab-relationships').click();
+  await new Promise(resolve => setImmediate(resolve));
+  const form = panel.querySelector('[data-relationship-import]');
+  const status = form.querySelector('[data-relationship-import-status]');
+  const day = 86400, end = Math.floor(Date.now() / 1000) - day, start = end - 355 * day;
+  const user = (name, timestamp) => ({string_list_data: [{value: name, timestamp}]});
+  const old = Array.from({length: 12}, (_, i) => user('fixture_old_' + i, start - (400 + i) * day));
+  const choose = async files => {
+    Object.defineProperty(form.elements.archive, 'files', {configurable: true,
+      value: [new w.File([zipJson(files)], 'synthetic.zip')]});
+    form.elements.archiveDate.value = '';
+    await form.elements.archive.onchange();
+  };
+  await choose({'followers_1.json': [user('fixture_recent', start), user('fixture_latest', end)],
+    'following.json': {relationships_following: old}});
+  assert.match(status.textContent, /tarih aralığıyla indirilmiş/);
+  form.elements.allTime.checked = true;
+  form.elements.username.value = 'owner';
+  form.elements.archiveDate.value = '2026-01-01T12:00';
+  await form.onsubmit({preventDefault() {}});
+  assert.equal(env.local[relationshipsKey], undefined);
+
+  await choose({'followers_1.json': [user('fixture_recent', start - 2000 * day), user('fixture_latest', end)],
+    'following.json': {relationships_following: old}});
+  assert.match(status.textContent, /Arşiv okundu/);
+  assert.equal(new Date(form.elements.archiveDate.value).getTime(), Math.floor(end / 60) * 60000);
+  await form.onsubmit({preventDefault() {}});
+  assert.equal(env.local[relationshipsKey].accounts[0].latest.followerTimes.fixture_latest, end * 1000);
+});
+
 test('the first JSON archive establishes its own baseline even when an old live snapshot exists', async () => {
   const env = environment({[relationshipsKey]: unfollowRelationshipFixture({followers: ['legacy_follower']})});
   const at = Date.now() - 60000;

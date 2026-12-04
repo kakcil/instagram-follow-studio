@@ -108,7 +108,7 @@
   <button class="launcher" data-open>✦ Follow Studio</button>
   <div class="veil" data-veil hidden>
     <section class="dialog" role="region" aria-labelledby="studio-title" tabindex="-1">
-      <header><h1 id="studio-title">Follow Studio <small data-studio-version style="font-size:12px;font-weight:400;color:#aaa">v4.2.5</small></h1><button class="close" data-close aria-label="Paneli kapat">×</button></header>
+      <header><h1 id="studio-title">Follow Studio <small data-studio-version style="font-size:12px;font-weight:400;color:#aaa">v4.2.6</small></h1><button class="close" data-close aria-label="Paneli kapat">×</button></header>
       <div class="body">
         <div class="stats"><div class="stat"><small data-stat-label="first">TAKİPÇİ</small><strong data-followers>—</strong></div><div class="stat"><small data-stat-label="second">TAKİP EDİLEN</small><strong data-following>—</strong></div><div class="stat"><small data-stat-label="third">İŞLEM LİSTESİ</small><strong data-count>0</strong></div></div>
         <p class="note" data-run-note hidden></p>
@@ -161,8 +161,20 @@
     listData.archiveWarning = 'Eski kayıtta takipçi doğrulama verisi yok. Takipçiler ve takip edilenler için tüm zamanları içeren JSON ZIP’i bir kez yeniden yükle.';
     storageSet('follow-studio-cache', listData);
   }
+  // Instagram applies the export date range to followers, so a "Last year" ZIP drops older followers
+  // while following still reaches back years. Those mutual follows would look like candidates.
+  const followerCoverageWarning = data => {
+    const day = 86400;
+    const first = Number(data.firstFollower);
+    if (!Number.isFinite(first) || first <= 0) return '';
+    const times = (data.items || []).map(item => Number(item.timestamp) || 0);
+    const archiveEnd = Math.max(Number(data.lastFollower) || 0, ...times);
+    const older = times.filter(time => time && time < first - 30 * day).length;
+    if (older < 10 || archiveEnd - first > 400 * day) return '';
+    return `Takipçi listesi ${new Date(first * 1000).toLocaleDateString(locale())} tarihinden başlıyor ama ${older} aday daha önce takip edilmiş. ZIP tarih aralığıyla indirilmiş; eski takipçiler eksik olduğu için seni takip edenler de aday görünür. Instagram’dan tarih aralığını “Tüm zamanlar” seçerek yeniden indir.`;
+  };
   if (listData && Array.isArray(listData.followerNames) && Array.isArray(listData.followingNames)) {
-    listData.archiveWarning = '';
+    listData.archiveWarning = followerCoverageWarning(listData);
     listData.archiveNotice = '';
     storageSet('follow-studio-cache', listData);
   }
@@ -524,20 +536,20 @@
       }
       const followingTimes = [...following.values()].map(item => item.timestamp).filter(Boolean);
       const firstFollowing = followingTimes.length ? Math.min(...followingTimes) : 0;
-      const archiveWarning = '';
       const archiveNotice = '';
       const unmatched = [...following.values()].filter(item => !followers.has(item.name))
         .sort((a,b) => (a.timestamp || Infinity) - (b.timestamp || Infinity) || a.name.localeCompare(b.name));
+      const archiveWarning = followerCoverageWarning({items: unmatched, firstFollower, lastFollower});
       runSummary = null; storageSet('follow-studio-run-summary', null);
       listData = {items: unmatched, followers: followers.size, following: following.size, followerNames: [...followers], followingNames: [...following.keys()], firstFollower, lastFollower, firstFollowing, archiveWarning, archiveNotice, filename: file.name, importedAt: Date.now()};
       excluded = new Set();
       saveCache();
       const mutual = [...following.keys()].filter(name => followers.has(name)).length;
-      caption.textContent = localize(archiveWarning
-        ? file.name + ' · ' + archiveWarning
-        : file.name + ` · Hafıza sıfırlandı · ${followers.size} takipçi · ${following.size} takip edilen · ${mutual} karşılıklı · ${unmatched.length} aday`);
+      caption.textContent = archiveWarning
+        ? file.name + ' · ' + localize(archiveWarning)
+        : localize(file.name + ` · Hafıza sıfırlandı · ${followers.size} takipçi · ${following.size} takip edilen · ${mutual} karşılıklı · ${unmatched.length} aday`);
       if (unmatched.some(item => followers.has(item.name))) throw new Error('Takipçi karşılaştırması doğrulanamadı.');
-      caption.classList.toggle('error', Boolean(archiveNotice));
+      caption.classList.toggle('error', Boolean(archiveWarning || archiveNotice));
       refreshLists();
       report(archiveWarning || `${queueItems().length} hesap işlem listesinde. Yalnızca yeni ZIP karşılaştırıldı; korunan hesaplar hariç tutuldu.`);
     } catch (error) { caption.textContent = localize(error.message); caption.classList.add('error'); refreshLists(); }
@@ -704,7 +716,7 @@
       throw new Error('Takipçi dosyalarının parçaları eksik veya birden fazla hesap karışmış.');
     }
     async function namesFrom(paths, property) {
-      const names = new Set();
+      const names = new Map();
       for (const path of paths) {
         const data = JSON.parse(await zip.files[path].async('string'));
         const rows = Array.isArray(data) ? data : data[property];
@@ -713,13 +725,28 @@
           const item = row.string_list_data?.[0];
           const value = item?.value || row.title || item?.href;
           if (typeof value !== 'string' || !value.trim()) throw new Error('Arşivde geçersiz kullanıcı kaydı.');
-          names.add(parseName(value));
+          const name = parseName(value);
+          const time = Number(item?.timestamp) * 1000;
+          names.set(name, Math.max(names.get(name) || 0, Number.isSafeInteger(time) && time > 0 ? time : 0));
         }
       }
-      return [...names];
+      return names;
     }
-    return {followers: await namesFrom(followerFiles, 'relationships_followers'),
-      following: await namesFrom(followingFiles, 'relationships_following')};
+    const followers = await namesFrom(followerFiles, 'relationships_followers');
+    const following = await namesFrom(followingFiles, 'relationships_following');
+    const followerTimes = [...followers.values()].filter(Boolean);
+    const followingTimes = [...following.values()].filter(Boolean);
+    const newest = Math.max(0, ...followerTimes, ...followingTimes);
+    // A date-ranged export drops older followers but keeps the full following list.
+    const oldestFollower = followerTimes.length ? Math.min(...followerTimes) : 0;
+    const day = 86400000;
+    if (oldestFollower && newest - oldestFollower <= 400 * day &&
+        followingTimes.filter(time => time < oldestFollower - 30 * day).length >= 10) {
+      throw new Error('Bu ZIP tarih aralığıyla indirilmiş: takipçi listesi ' + new Date(oldestFollower).toLocaleDateString(locale()) +
+        ' tarihinden başlıyor. Eski takipçiler eksik olduğu için karşılaştırma yanlış olur. Instagram’dan “Tüm zamanlar” seçerek yeniden indir.');
+    }
+    return {followers: [...followers.keys()], following: [...following.keys()],
+      followerTimes: Object.fromEntries([...followers].filter(([, time]) => time)), newest};
   }
   FollowStudioQueue.attach(panel, refreshLists, readRelationshipArchive);
   let profileDetailsRevision = 0;

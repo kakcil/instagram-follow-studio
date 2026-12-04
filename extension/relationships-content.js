@@ -78,8 +78,11 @@ globalThis.FollowStudioRelationships = (() => {
       <label data-relationship-period-label hidden>Karşılaştırılan arşivler <select data-relationship-period></select></label>
       <p data-relationship-counts class="manual-hint" aria-live="polite"></p>
       <select data-relationship-filter aria-label="Değişiklikleri filtrele">
-        <option value="lost_follower">Takipçi listenden çıkanlar</option><option value="all">Tüm değişiklikler</option>
-        <option value="mutual">Biten takipleşmeler</option></select>
+        <option value="lost_follower">Takipçi listenden çıkanlar</option>
+        <option value="still_following">Seni bırakan ama hâlâ takip ettiklerin</option>
+        <option value="both_ended">İki taraflı biten takipleşmeler</option>
+        <option value="mutual">Biten takipleşmeler</option><option value="all">Tüm değişiklikler</option></select>
+      <button class="secondary" type="button" data-relationship-open hidden>Listedekileri yeni sekmelerde aç</button>
       <ul data-relationship-events aria-label="Takipleşme geçmişi"></ul>
       <button class="secondary" type="button" data-relationship-more hidden>Daha fazla göster</button>
       <details><summary>Kontrol tarihleri</summary><ul data-relationship-scans></ul></details>
@@ -101,6 +104,9 @@ globalThis.FollowStudioRelationships = (() => {
     const input = importForm.elements.username;
     const status = find('[data-relationship-status]');
     const date = time => new Date(time).toLocaleString(locale());
+    const day = time => new Date(time).toLocaleDateString(locale());
+    let listedNames = [];
+    let archiveRead = null;
     let revision = 0;
     let saved;
     let account;
@@ -135,8 +141,16 @@ globalThis.FollowStudioRelationships = (() => {
       const comparison = comparisons.find(pair => String(pair.after.at) === find('[data-relationship-period]').value);
       const changes = comparison ? (saved?.events || []).filter(event =>
         event.from === comparison.before.at && event.to === comparison.after.at) : [];
-      const events = changes.filter(event => filter === 'all' ||
-        (filter === 'mutual' ? event.wasMutual : event.type === filter));
+      const lostWhere = test => event => event.type === 'lost_follower' && test(event);
+      const filters = {
+        all: () => true,
+        mutual: event => event.wasMutual,
+        still_following: lostWhere(event => event.stillFollowing === true),
+        both_ended: lostWhere(event => event.wasMutual && event.stillFollowing === false)
+      };
+      const events = changes.filter(filters[filter] || (event => event.type === filter));
+      listedNames = [...new Set(events.map(event => event.name))];
+      find('[data-relationship-open]').hidden = !listedNames.length;
       const counts = find('[data-relationship-counts]');
       if (comparison) {
         const {before, after} = comparison;
@@ -154,11 +168,18 @@ globalThis.FollowStudioRelationships = (() => {
         const text = document.createElement('small');
         text.textContent = localize(event.type === 'lost_follower' ?
           (event.wasMutual && event.stillFollowing === false ? 'Daha önce takipleşiyordunuz. Artık iki listede de görünmüyor.' :
-            event.wasMutual ? 'Takipleşiyordunuz. Artık takipçi listende görünmüyor.' : 'Artık takipçi listende görünmüyor.') :
+            event.stillFollowing ? (event.wasMutual ? 'Takipleşiyordunuz. Seni takipten çıktı, sen hâlâ takip ediyorsun.' :
+              'Seni takipten çıktı, sen hâlâ takip ediyorsun.') : 'Artık takipçi listende görünmüyor.') :
           'Takipleşiyordunuz. Artık takip ettiklerin listesinde görünmüyor.');
         const interval = document.createElement('small');
         interval.textContent = localize('Önceki kontrol ' + date(event.from) + ' · Değişimin görüldüğü kontrol ' + date(event.to));
-        row.append(link, text, interval); return row;
+        row.append(link, text);
+        if (event.followedYouAt) {
+          const since = document.createElement('small');
+          since.textContent = localize('Seni takip etmeye başladığı tarih ' + day(event.followedYouAt));
+          row.append(since);
+        }
+        row.append(interval); return row;
       });
       if (!rows.length) {
         const empty = document.createElement('li');
@@ -221,7 +242,7 @@ globalThis.FollowStudioRelationships = (() => {
       for (const control of importForm.elements) control.disabled = true;
       result.textContent = localize('Arşiv yerel olarak okunuyor…');
       try {
-        const lists = await readArchive(file);
+        const {newest, ...lists} = await (archiveRead?.file === file ? archiveRead.lists : readArchive(file));
         await send('relationships-import', {username, expectedAccount, at, allTime, ...lists});
         result.textContent = localize('Arşiv kaydedildi.');
         await refresh();
@@ -230,6 +251,39 @@ globalThis.FollowStudioRelationships = (() => {
         for (const control of importForm.elements) control.disabled = false;
         await refresh();
       }
+    };
+    // Read the ZIP as soon as it is chosen: a date-ranged export is rejected before saving and
+    // the preparation date defaults to the newest follow record in the archive.
+    importForm.elements.archive.onchange = async () => {
+      const file = importForm.elements.archive.files[0];
+      const result = find('[data-relationship-import-status]');
+      archiveRead = null;
+      if (!file) return;
+      const lists = readArchive(file);
+      archiveRead = {file, lists};
+      result.textContent = localize('Arşiv yerel olarak okunuyor…');
+      try {
+        const {newest} = await lists;
+        if (archiveRead?.file !== file) return;
+        if (newest) {
+          const local = new Date(Math.min(newest, Date.now()) - new Date().getTimezoneOffset() * 60000);
+          importForm.elements.archiveDate.value = local.toISOString().slice(0, 16);
+        }
+        result.textContent = localize('Arşiv okundu. Tarihi kontrol edip kaydet.');
+      } catch (error) {
+        if (archiveRead?.file === file) result.textContent = localize(error.message);
+      }
+    };
+    find('[data-relationship-open]').onclick = async () => {
+      const status = find('[data-relationship-import-status]');
+      const names = listedNames.slice(0, 50);
+      if (!names.length) return;
+      try {
+        await send('relationships-open', {names});
+        status.textContent = localize(listedNames.length > names.length ?
+          'İlk ' + names.length + ' hesap yeni sekmelerde açıldı. Liste ' + listedNames.length + ' hesap.' :
+          names.length + ' hesap yeni sekmelerde açıldı.');
+      } catch (error) { status.textContent = localize(error.message); }
     };
     for (const picker of view.querySelectorAll('select')) {
       picker.onchange = () => { visibleEvents = 200; renderEvents(); };
