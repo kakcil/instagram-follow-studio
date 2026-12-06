@@ -15,7 +15,7 @@
   <a href="#need-help">Need help?</a>
 </p>
 
-Follow Studio **v4.2.6** includes a follow queue, an archive-based unfollow list, relationship history, and a tool to unsend your messages in one Instagram conversation.
+Follow Studio **v4.3.0** includes a follow queue, an archive-based unfollow list, relationship history, and a tool to unsend your messages in one Instagram conversation.
 
 **For desktop Chrome and Brave.** The extension follows Instagram’s Turkish or English interface language. You do not need Violentmonkey for the browser extension.
 
@@ -151,7 +151,9 @@ Keep the Instagram ZIP private. You do not need to send it to us or upload it to
 | Label in the app | Meaning | What it does |
 | --- | --- | --- |
 | **Takip bırak** | Unfollow list | Accounts eligible for the main queue |
-| **Korunanlar** | Protected | Accounts you marked with Hide; excluded from unfollowing |
+| **Herkes** | Everyone | Every account you follow in the ZIP, including people who follow you back; protected accounts are left out |
+| **Korunanlar** | Protected | Accounts you marked with Hide or added by hand; excluded from every unfollow run |
+| **Korumaya ekle** | Add protection | In Korunanlar, type one or more usernames or profile links to protect them, even accounts not in the ZIP |
 | **Dondurulmuş hesaplar** | Unavailable accounts | Profiles the extension could not process; can be retried separately |
 | **Hide** | Protect this account | Keeps the account out of the unfollow queue, including after later imports |
 | **×** beside an account | Remove from this list | Removes the entry; does **not** unfollow the account |
@@ -165,6 +167,14 @@ Keep the Instagram ZIP private. You do not need to send it to us or upload it to
 ## Start the unfollow queue
 
 Select **Başlat** to process candidates from the imported ZIP for the signed-in account. Protected accounts and followers listed in that ZIP are skipped.
+
+### Unfollow everyone except protected accounts
+
+1. Open **Korunanlar** and add the accounts you want to keep in the **Korumaya ekle** box. Separate several names with spaces, commas, or new lines.
+2. Open **Herkes** and check the list. Use **Hide** on any remaining account you want to keep.
+3. Click **Herkesi takipten çık** and confirm. The dialog shows how many accounts will be unfollowed and how many protected accounts will be skipped.
+
+This mode uses only the ZIP's following list, so it also unfollows people who follow you back. Every account is checked against the protected list right before it is processed. Accounts you protect during a run are skipped when their turn comes. Unfollows already sent cannot be undone.
 
 Your list is saved on this computer. You can reopen the panel later without choosing the same ZIP again. **Importing a new ZIP replaces the main list and the last run's results; protected and unavailable accounts are kept.**
 

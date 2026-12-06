@@ -46,7 +46,7 @@ globalThis.FollowStudioBridge = {
         queue(() => chrome.storage.local.remove(key));
       },
       flush,
-      async claim() { await flush(); return (await message({type: 'studio-claim'})).claimed; },
+      async claim(mode) { await flush(); return (await message({type: 'studio-claim', mode})).claimed; },
       async release() { await writes; await message({type: 'studio-release'}); await flush(); },
       async verifyCandidate(username) {
         await message({type: 'studio-verify-candidate', username});

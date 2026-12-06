@@ -97,7 +97,7 @@
     .upload{position:relative;display:flex;align-items:center;gap:13px;padding:17px;border:1px dashed #9c8cfd66;border-radius:15px;background:#9c8cfd09;transition:background .2s,border-color .2s;cursor:pointer}.upload:hover{background:#9c8cfd17;border-color:#b3a3ff}.upload-icon{font-size:24px;color:#b5a6ff}.upload strong{display:block;font-size:13px}.upload small{display:block;color:#9fa5b7;font-size:11px;margin-top:2px}.upload input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.upload:focus-within{outline:2px solid #ac9bff}.file-caption{font-size:11px;color:#9199af;overflow-wrap:anywhere;margin:8px 0 17px}.file-caption.error{color:#ffadae}
     .toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:18px 0 12px}.tabs{display:flex;max-width:100%;overflow-x:auto;gap:3px;padding:4px;border:1px solid #ffffff0b;border-radius:12px;background:#0c101a77}.tabs button{border:0;background:transparent;padding:7px 10px;border-radius:8px;color:#8e98ad;font-size:12px;white-space:nowrap}.tabs button[aria-selected=true]{background:#343043;color:#e8e0ff;box-shadow:0 2px 5px #0002}.badge{font-size:10px;opacity:.7;margin-left:3px}select{background:#1c2030;border:1px solid #ffffff15;border-radius:9px;color:#b9c0d3;padding:8px;font-size:11px;max-width:165px}
     .list{display:flex;flex-direction:column;gap:6px;max-height:295px;overflow:auto;scrollbar-width:thin;scrollbar-color:#4d4961 transparent}.account{display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid #ffffff08;background:#ffffff03;border-radius:12px;transition:background .16s,transform .16s}.account:hover{background:#ffffff08;transform:translateX(2px)}.avatar{display:grid;place-items:center;flex-shrink:0;width:35px;height:35px;border-radius:11px;background:linear-gradient(135deg,#b1a0ff20,#6da4c31a);color:#bfb2ff;font-size:13px;font-weight:600}.account-info{min-width:0;flex:1}.account a{display:block;overflow:hidden;text-overflow:ellipsis;color:#e2e6f1;text-decoration:none;font-size:13px;font-weight:550}.account a:hover{color:#c2b4ff}.date{display:block;color:#848da3;font-size:10px;margin-top:1px}.row-action{border:1px solid #ffffff10;border-radius:8px;background:#ffffff05;color:#aab2c5;font-size:11px;padding:5px 9px;transition:background .15s,color .15s}.row-action:hover{background:#a294ff20;color:#c9baff}.remove{border:0;background:transparent;color:#778196;font-size:20px;padding:0 4px}.remove:hover{color:#ffa6ac}.protected{border-color:#69d3b722}.protected .avatar{color:#92dfc8;background:#69d3b716}.pill{font-size:10px;color:#92dfc8;padding:4px 8px;border-radius:8px;background:#69d3b70d;border:1px solid #69d3b725;white-space:nowrap}
-    .empty{text-align:center;padding:35px 20px;color:#8d96ab;font-size:12px;border:1px dashed #ffffff10;border-radius:14px}.note{font-size:11px;color:#858fa5;margin:10px 0 0}details{margin-top:16px;border-top:1px solid #ffffff0b;padding-top:12px}summary{font-size:12px;color:#9ca6bc;user-select:none}textarea{width:100%;margin-top:10px;border:1px solid #ffffff15;background:#0f1320;color:#dbe0ed;border-radius:10px;padding:12px;resize:vertical;font-size:12px}.manual-hint{color:#78839a;font-size:11px;margin:8px 0}.secondary{border:1px solid #ffffff15;background:#ffffff05;color:#aeb7cc;border-radius:9px;padding:7px 11px;font-size:11px}
+    .empty{text-align:center;padding:35px 20px;color:#8d96ab;font-size:12px;border:1px dashed #ffffff10;border-radius:14px}.note{font-size:11px;color:#858fa5;margin:10px 0 0}details{margin-top:16px;border-top:1px solid #ffffff0b;padding-top:12px}summary{font-size:12px;color:#9ca6bc;user-select:none}textarea{width:100%;margin-top:10px;border:1px solid #ffffff15;background:#0f1320;color:#dbe0ed;border-radius:10px;padding:12px;resize:vertical;font-size:12px}.manual-hint{color:#78839a;font-size:11px;margin:8px 0}.protect-form{display:flex;gap:8px;margin:0 0 10px}.protect-form input{flex:1;min-width:0;background:#0f1320;color:#dbe0ed;border:1px solid #ffffff15;border-radius:9px;padding:8px 10px;font-size:12px}.secondary{border:1px solid #ffffff15;background:#ffffff05;color:#aeb7cc;border-radius:9px;padding:7px 11px;font-size:11px}
     .settings{display:flex;align-items:center;justify-content:space-between;margin-top:18px;gap:12px}.settings label{font-size:12px;color:#acb5c8}.seconds{display:flex;align-items:center;gap:8px;color:#727e97;font-size:11px}.seconds input{background:#0e1220;color:#d8dff0;border:1px solid #ffffff15;border-radius:9px;width:66px;padding:8px;text-align:center}.estimate{padding:13px 14px;margin:12px 0 0;border:1px solid #a799ff15;border-radius:12px;background:#a799ff06;color:#a6aec4;font-size:11px;font-variant-numeric:tabular-nums}.activity{margin-top:12px;border:0;padding-top:0}.activity pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:115px;overflow:auto;color:#8d9ab3;font:11px/1.7 ui-monospace,SFMono-Regular,monospace;margin:8px 0 0}
     footer{padding:16px 26px;border-top:1px solid #ffffff0d;background:#0f131d55;display:flex;align-items:center;gap:10px}.status{font-size:11px;color:#929eb6;margin-right:auto;display:flex;align-items:center;gap:7px}.dot{width:6px;height:6px;background:#95d6ba;border-radius:50%;box-shadow:0 0 10px #95d6ba44}.primary{border:1px solid #b7a5ff33;border-radius:11px;background:linear-gradient(135deg,#a193ee,#8674d8);color:#141222;padding:10px 18px;font-weight:650;font-size:12px;box-shadow:0 5px 20px #9986f52b;transition:filter .15s,transform .15s}.primary:hover{filter:brightness(1.1);transform:translateY(-1px)}.stop{border:1px solid #ffb6ba22;background:#ffb6ba06;color:#dc9ea8;border-radius:11px;padding:10px 13px;font-size:12px}
     .launcher{position:fixed;right:22px;bottom:24px;z-index:2147483645;box-shadow:0 8px 35px #0005;border:1px solid #c9baff44;background:#262337;color:#e7dfff;border-radius:15px;padding:12px 17px;font-size:13px;cursor:pointer}
@@ -108,14 +108,14 @@
   <button class="launcher" data-open>✦ Follow Studio</button>
   <div class="veil" data-veil hidden>
     <section class="dialog" role="region" aria-labelledby="studio-title" tabindex="-1">
-      <header><h1 id="studio-title">Follow Studio <small data-studio-version style="font-size:12px;font-weight:400;color:#aaa">v4.2.6</small></h1><button class="close" data-close aria-label="Paneli kapat">×</button></header>
+      <header><h1 id="studio-title">Follow Studio <small data-studio-version style="font-size:12px;font-weight:400;color:#aaa">v4.3.0</small></h1><button class="close" data-close aria-label="Paneli kapat">×</button></header>
       <div class="body">
         <div class="stats"><div class="stat"><small data-stat-label="first">TAKİPÇİ</small><strong data-followers>—</strong></div><div class="stat"><small data-stat-label="second">TAKİP EDİLEN</small><strong data-following>—</strong></div><div class="stat"><small data-stat-label="third">İŞLEM LİSTESİ</small><strong data-count>0</strong></div></div>
         <p class="note" data-run-note hidden></p>
         <label class="upload"><span class="upload-icon" aria-hidden="true">↥</span><span><strong>Instagram ZIP dosyanı seç</strong><small>JSON arşivi · Bilgisayarında işlenir</small></span><input data-zip type="file" accept=".zip" aria-label="Instagram ZIP dosyası seç"></label>
         <p class="file-caption" data-caption>ZIP yükle veya son kaydedilen listeyle devam et.</p><button class="secondary" data-reset>Liste hafızasını sıfırla</button>
-        <div class="toolbar"><div class="tabs" role="tablist" aria-label="Hesap listeleri"><button data-tab="queue" role="tab" aria-selected="true">Takip bırak <span class="badge" data-q-badge>0</span></button><button data-tab="protected" role="tab" aria-selected="false">Korunanlar <span class="badge" data-p-badge>0</span></button><button data-tab="frozen" role="tab" aria-selected="false">Dondurulmuş hesaplar <span class="badge" data-f-badge>0</span></button></div><select data-sort aria-label="Takip etme tarihine göre sırala"><option value="asc">ASC · Eski → yeni</option><option value="desc">DESC · Yeni → eski</option></select></div>
-        <p class="manual-hint">Başlat, açık listedeki ZIP adaylarını sırayla işler.</p><p class="manual-hint" data-unfollow-status role="status"></p><div class="list" data-results role="tabpanel"></div><p class="note" data-note>Koru: hesabı kalıcı olarak korur. ×: yalnızca bu listeden çıkarır.</p>
+        <div class="toolbar"><div class="tabs" role="tablist" aria-label="Hesap listeleri"><button data-tab="queue" role="tab" aria-selected="true">Takip bırak <span class="badge" data-q-badge>0</span></button><button data-tab="all" role="tab" aria-selected="false">Herkes <span class="badge" data-a-badge>0</span></button><button data-tab="protected" role="tab" aria-selected="false">Korunanlar <span class="badge" data-p-badge>0</span></button><button data-tab="frozen" role="tab" aria-selected="false">Dondurulmuş hesaplar <span class="badge" data-f-badge>0</span></button></div><select data-sort aria-label="Takip etme tarihine göre sırala"><option value="asc">ASC · Eski → yeni</option><option value="desc">DESC · Yeni → eski</option></select></div>
+        <div data-protect hidden><form class="protect-form" data-protect-form><input data-protect-input type="text" aria-label="Korunacak hesaplar" placeholder="@kullanıcı veya profil linki · Birden fazla için boşluk ya da virgül" autocapitalize="none" spellcheck="false"><button class="secondary" type="submit">Korumaya ekle</button></form><p class="manual-hint" data-protect-status role="status"></p></div><p class="manual-hint">Başlat, açık listedeki ZIP adaylarını sırayla işler.</p><p class="manual-hint" data-unfollow-status role="status"></p><div class="list" data-results role="tabpanel"></div><p class="note" data-note>Koru: hesabı kalıcı olarak korur. ×: yalnızca bu listeden çıkarır.</p>
         <details data-manual><summary>Elle kullanıcı listesi gir</summary><textarea rows="4" aria-label="İşlem listesi" placeholder="@kullanıcı veya profil linki · Her satırda bir hesap"></textarea><p class="manual-hint">Korunan hesaplar elle girilse de işleme alınmaz.</p><button class="secondary" data-list>Listeyi yapıştır</button></details>
         <div class="settings"><label for="worker-mode">İşlem yöntemi</label><select id="worker-mode" data-mode><option value="iframe">Iframe · Sekme açmadan</option><option value="background">Arka plan sekmesi</option></select></div>
         <div class="settings"><label for="wait-seconds">İşlemler arası bekleme</label><div class="seconds"><input id="wait-seconds" type="number" min="0" value="5" aria-label="Bekleme saniyesi"><span>saniye</span></div></div>
@@ -135,7 +135,7 @@
   let elapsedOperations = 0;
   function updateEstimate() {
     const manualCount = new Set(panel.querySelector('[data-manual] textarea').value.split(/[\s,;]+/).filter(Boolean).map(value => { try { return parseName(value); } catch (error) { return value; } }).filter(name => !protectedNow(name) && eligibleNow(name))).size;
-    const count = activeTab === 'frozen' ? frozenItems(true).length : activeTab === 'protected' ? 0 : manualCount;
+    const count = activeTab === 'frozen' ? frozenItems(true).length : activeTab === 'all' ? allItems().length : activeTab === 'protected' ? 0 : manualCount;
     const delay = Math.max(0, Number(panel.querySelector('#wait-seconds').value) || 0);
     const remaining = total ? Math.max(0, total - completed) : count;
     const average = completed ? elapsedOperations / completed / 1000 : 0;
@@ -178,10 +178,21 @@
     listData.archiveNotice = '';
     storageSet('follow-studio-cache', listData);
   }
+  // "Herkes" lists every followed account, so keep the full following list next to the candidates.
+  if (listData && Array.isArray(listData.followingNames) && !Array.isArray(listData.followingItems)) {
+    const known = new Map((listData.items || []).map(item => [item.name, item]));
+    listData.followingItems = listData.followingNames.map(name => known.get(name) || {name, timestamp: 0});
+    storageSet('follow-studio-cache', listData);
+  }
   const eligibleFromArchive = (data, name) => Boolean(data && !data.archiveWarning &&
     Array.isArray(data.followerNames) && Array.isArray(data.followingNames) &&
     data.followingNames.includes(name) && !data.followerNames.includes(name));
   const eligibleNow = name => eligibleFromArchive(listData, name);
+  // Unfollowing everyone needs only the following list; follower coverage does not matter.
+  const followingNow = name => Boolean(listData && Array.isArray(listData.followingNames) && listData.followingNames.includes(name));
+  const runEligible = (name, list) => list === 'all' ? followingNow(name)
+    : list === 'frozen' ? eligibleNow(name) || Boolean(frozenAccounts[name]?.allMode && followingNow(name))
+    : eligibleNow(name);
   let excluded = new Set(listData && listData.excluded || []);
   const protectedKey = 'follow-studio-protected';
   let protectedAccounts = storageGet(protectedKey, {});
@@ -219,23 +230,25 @@
   }
   const queueItems = () => sortedAccounts((listData && listData.items || []).filter(item =>
     eligibleNow(item.name) && !Object.prototype.hasOwnProperty.call(frozenAccounts, item.name) && !Object.prototype.hasOwnProperty.call(protectedAccounts, item.name) && !excluded.has(item.name)), panel.querySelector('[data-sort]').value);
+  const allItems = () => sortedAccounts((listData && listData.followingItems || []).filter(item =>
+    followingNow(item.name) && !Object.prototype.hasOwnProperty.call(frozenAccounts, item.name) && !Object.prototype.hasOwnProperty.call(protectedAccounts, item.name)), panel.querySelector('[data-sort]').value);
   function frozenItems(eligibleOnly = false) {
-    return sortedAccounts(Object.values(frozenAccounts).filter(item => !protectedNow(item.name) && (!eligibleOnly || eligibleNow(item.name))), panel.querySelector('[data-sort]').value);
+    return sortedAccounts(Object.values(frozenAccounts).filter(item => !protectedNow(item.name) && (!eligibleOnly || runEligible(item.name, 'frozen'))), panel.querySelector('[data-sort]').value);
   }
   function saveFrozen() { storageSet(frozenKey, frozenAccounts); }
   function removeFromMain(name) {
-    if (listData) { listData.items = listData.items.filter(item => item.name !== name); saveCache(); }
+    if (listData) { listData.items = listData.items.filter(item => item.name !== name); if (listData.followingItems) listData.followingItems = listData.followingItems.filter(item => item.name !== name); saveCache(); }
     panel.querySelector('[data-manual] textarea').value = panel.querySelector('[data-manual] textarea').value.split(/[\s,;]+/).filter(value => { try { return parseName(value) !== name; } catch (error) { return true; } }).join('\n');
   }
   function moveToFrozen(name, message) {
-    const item = (listData && listData.items || []).find(entry => entry.name === name) || frozenAccounts[name] || {name, timestamp: 0};
-    frozenAccounts[name] = {...item, lastAttemptAt: Date.now(), lastMessage: message};
+    const item = (listData && listData.items || []).find(entry => entry.name === name) || (listData && listData.followingItems || []).find(entry => entry.name === name) || frozenAccounts[name] || {name, timestamp: 0};
+    frozenAccounts[name] = {...item, lastAttemptAt: Date.now(), lastMessage: message, allMode: runSummary?.list === 'all' || Boolean(frozenAccounts[name]?.allMode)};
     saveFrozen(); removeFromMain(name);
     if (runSummary) { runSummary.frozen = (runSummary.frozen || 0) + 1; storageSet('follow-studio-run-summary', runSummary); }
   }
   function updateStartButton() {
-    start.textContent = localize(activeTab === 'frozen' ? 'Başlat ↻' : 'Başlat ↗');
-    start.disabled = running || loading || activeTab === 'protected' || Boolean(listData && listData.archiveWarning) || (activeTab === 'frozen' && !frozenItems(true).length);
+    start.textContent = localize(activeTab === 'frozen' ? 'Başlat ↻' : activeTab === 'all' ? 'Herkesi takipten çık ↗' : 'Başlat ↗');
+    start.disabled = running || loading || activeTab === 'protected' || (activeTab === 'queue' && Boolean(listData && listData.archiveWarning)) || (activeTab === 'frozen' && !frozenItems(true).length) || (activeTab === 'all' && !allItems().length);
   }
   function saveCache() { if (listData) { listData.excluded = [...excluded]; storageSet('follow-studio-cache', listData); } }
   function renderStats(queue) {
@@ -262,7 +275,7 @@
       note.textContent = [`${runSummary.processed} / ${runSummary.total} hesap işlendi`, ...extras].map(localize).join(' · ');
     } else {
       labels[0].textContent = localize('TAKİPÇİ'); labels[1].textContent = localize('TAKİP EDİLEN'); labels[2].textContent = localize('İŞLEM LİSTESİ');
-      first.textContent = listData ? listData.followers : '—'; second.textContent = listData ? listData.following : '—'; third.textContent = activeTab === 'frozen' ? frozenItems().length : queue.length;
+      first.textContent = listData ? listData.followers : '—'; second.textContent = listData ? listData.following : '—'; third.textContent = activeTab === 'frozen' ? frozenItems().length : activeTab === 'all' ? allItems().length : queue.length;
       first.style.color = ''; second.style.color = ''; note.hidden = true;
     }
   }
@@ -284,17 +297,19 @@
     panel.querySelector('[data-q-badge]').textContent = queue.length;
     panel.querySelector('[data-p-badge]').textContent = Object.keys(protectedAccounts).length;
     panel.querySelector('[data-f-badge]').textContent = frozenItems().length;
+    panel.querySelector('[data-a-badge]').textContent = allItems().length;
     panel.querySelector('[data-manual]').hidden = activeTab !== 'queue';
+    panel.querySelector('[data-protect]').hidden = activeTab !== 'protected';
     for (const tab of panel.querySelectorAll('[data-tab]')) tab.setAttribute('aria-selected', String(tab.dataset.tab === activeTab));
-    panel.querySelector('[data-note]').textContent = localize(activeTab === 'protected' ? 'Bu hesaplar kalıcı olarak korunur ve hiçbir işlem listesinde takipten çıkarılmaz.' : activeTab === 'frozen' ? 'Bulunamayan hesaplar. Başlat yalnızca bu bölümü yeniden dener; korunanlar ve ZIP’e göre uygun olmayanlar işleme alınmaz.' : 'Koru: hesabı kalıcı olarak korur. ×: yalnızca bu listeden çıkarır.');
+    panel.querySelector('[data-note]').textContent = localize(activeTab === 'protected' ? 'Bu hesaplar kalıcı olarak korunur ve hiçbir işlem listesinde takipten çıkarılmaz.' : activeTab === 'frozen' ? 'Bulunamayan hesaplar. Başlat yalnızca bu bölümü yeniden dener; korunanlar ve ZIP’e göre uygun olmayanlar işleme alınmaz.' : activeTab === 'all' ? 'ZIP’e göre takip ettiğin herkes. Korunan hesaplar atlanır; Koru ile listeden çıkarabilirsin.' : 'Koru: hesabı kalıcı olarak korur. ×: yalnızca bu listeden çıkarır.');
     if (syncQueue && listData && !running) panel.querySelector('[data-manual] textarea').value = queue.map(item => item.name).join('\n');
     const area = panel.querySelector('[data-results]');
     area.replaceChildren();
     if (!area.closest('[data-studio-view=unfollow]:not([hidden])') || area.closest('[data-veil]').hidden) return;
-    const items = activeTab === 'protected' ? sortedAccounts(Object.values(protectedAccounts), panel.querySelector('[data-sort]').value) : activeTab === 'frozen' ? frozenItems() : queue;
+    const items = activeTab === 'protected' ? sortedAccounts(Object.values(protectedAccounts), panel.querySelector('[data-sort]').value) : activeTab === 'frozen' ? frozenItems() : activeTab === 'all' ? allItems() : queue;
     if (!items.length) {
       const empty = document.createElement('div'); empty.className = 'empty';
-      empty.textContent = localize(activeTab === 'protected' ? 'Koru ile koruduğun hesaplar burada görünecek.' : activeTab === 'frozen' ? 'Bulunamayan hesaplar buraya taşınacak.' : listData ? (listData.archiveWarning || 'İşlem listesinde hesap kalmadı.') : 'ZIP dosyanı yükle; seni takip etmeyenler burada görünsün.');
+      empty.textContent = localize(activeTab === 'protected' ? 'Koru ile koruduğun veya elle eklediğin hesaplar burada görünecek.' : activeTab === 'frozen' ? 'Bulunamayan hesaplar buraya taşınacak.' : activeTab === 'all' ? (listData ? 'Takipten çıkarılacak hesap kalmadı.' : 'ZIP dosyanı yükle; takip ettiğin herkes burada görünsün.') : listData ? (listData.archiveWarning || 'İşlem listesinde hesap kalmadı.') : 'ZIP dosyanı yükle; seni takip etmeyenler burada görünsün.');
       area.append(empty);
     }
     for (const item of items) {
@@ -322,7 +337,7 @@
       info.append(link,date);
       if (activeTab === 'frozen') {
         const attempt = document.createElement('span'); attempt.className = 'date';
-        attempt.textContent = localize(eligibleNow(item.name) ? ('Son deneme · ' + (item.lastAttemptAt ? new Date(item.lastAttemptAt).toLocaleString(locale()) : '—')) : 'Bu ZIP’e göre işleme alınamaz');
+        attempt.textContent = localize(runEligible(item.name, 'frozen') ? ('Son deneme · ' + (item.lastAttemptAt ? new Date(item.lastAttemptAt).toLocaleString(locale()) : '—')) : 'Bu ZIP’e göre işleme alınamaz');
         info.append(attempt);
       }
       row.append(avatar,info);
@@ -360,7 +375,7 @@
         };
         const remove = document.createElement('button'); remove.className = 'remove'; remove.textContent = '×'; remove.title = localize('Bu işlem listesinden çıkar'); remove.setAttribute('aria-label', localize(item.name + ' hesabını bu listeden çıkar')); remove.disabled = running || loading;
         remove.onclick = () => { if (running || loading) return; if (activeTab === 'frozen') { delete frozenAccounts[item.name]; saveFrozen(); } else { excluded.add(item.name); saveCache(); } completed = 0; total = 0; elapsedOperations = 0; refreshLists(); };
-        row.append(hide,remove);
+        row.append(...(activeTab === 'all' ? [hide] : [hide, remove]));
       }
       area.append(row);
     }
@@ -374,7 +389,9 @@
     panel.querySelector('[data-mode]').disabled = running || loading;
     panel.querySelector('[data-manual] textarea').disabled = running || loading;
     panel.querySelector('[data-list]').disabled = running || loading;
-    start.disabled = running || loading || Boolean(listData && listData.archiveWarning);
+    start.disabled = running || loading || (activeTab === 'queue' && Boolean(listData && listData.archiveWarning));
+    panel.querySelector('[data-protect-input]').disabled = loading;
+    panel.querySelector('[data-protect-form] button').disabled = loading;
     panel.querySelector('[data-status]').textContent = localize(loading ? 'ZIP okunuyor' : running ? 'Çalışıyor' : 'Hazır');
     refreshLists(false);
   }
@@ -387,6 +404,32 @@
     completed = 0; total = 0; elapsedOperations = 0; refreshLists();
   };
   for (const tab of panel.querySelectorAll('[data-tab]')) tab.onclick = () => { activeTab = tab.dataset.tab; refreshLists(false); };
+  // Protection can be added during a run: every account is re-checked right before it is processed.
+  panel.querySelector('[data-protect-form]').onsubmit = event => {
+    event.preventDefault();
+    if (loading) return;
+    const input = panel.querySelector('[data-protect-input]');
+    const status = panel.querySelector('[data-protect-status]');
+    let names;
+    try { names = [...new Set(input.value.split(/[\s,;]+/).filter(Boolean).map(parseName))]; }
+    catch (error) { status.textContent = localize(error.message); return; }
+    if (!names.length) { status.textContent = localize('Korunacak kullanıcı adını veya profil linkini yaz.'); return; }
+    protectedAccounts = storageGet(protectedKey, {});
+    frozenAccounts = storageGet(frozenKey, {});
+    const known = new Map([...(listData && listData.followingItems || []), ...(listData && listData.items || [])].map(item => [item.name, item]));
+    const added = names.filter(name => !Object.prototype.hasOwnProperty.call(protectedAccounts, name));
+    for (const name of added) {
+      protectedAccounts[name] = {...(known.get(name) || frozenAccounts[name] || {timestamp: 0}), name, hiddenAt: Date.now(), manual: true};
+      delete frozenAccounts[name];
+    }
+    storageSet(protectedKey, protectedAccounts); saveFrozen();
+    input.value = '';
+    if (!running) { completed = 0; total = 0; elapsedOperations = 0; }
+    refreshLists(false);
+    const message = added.length ? `${added.length} hesap korunanlara eklendi: @${added.join(', @')}` : 'Bu hesaplar zaten korunuyor.';
+    status.textContent = localize(message);
+    report(message);
+  };
   panel.querySelector('[data-list]').onclick = () => {
     const list = window.prompt(localize('Kullanıcı adlarını veya profil linklerini yapıştır:'), panel.querySelector('[data-manual] textarea').value);
     if (list !== null) { panel.querySelector('[data-manual] textarea').value = list.split(/[\s,;]+/).filter(Boolean).join('\n'); updateEstimate(); }
@@ -541,7 +584,7 @@
         .sort((a,b) => (a.timestamp || Infinity) - (b.timestamp || Infinity) || a.name.localeCompare(b.name));
       const archiveWarning = followerCoverageWarning({items: unmatched, firstFollower, lastFollower});
       runSummary = null; storageSet('follow-studio-run-summary', null);
-      listData = {items: unmatched, followers: followers.size, following: following.size, followerNames: [...followers], followingNames: [...following.keys()], firstFollower, lastFollower, firstFollowing, archiveWarning, archiveNotice, filename: file.name, importedAt: Date.now()};
+      listData = {items: unmatched, followers: followers.size, following: following.size, followerNames: [...followers], followingNames: [...following.keys()], followingItems: [...following.values()], firstFollower, lastFollower, firstFollowing, archiveWarning, archiveNotice, filename: file.name, importedAt: Date.now()};
       excluded = new Set();
       saveCache();
       const mutual = [...following.keys()].filter(name => followers.has(name)).length;
@@ -632,21 +675,25 @@
     activity.closest('.studio-unfollow-options').open = true;
     activity.open = true;
     if (loading) return;
-    if (!listData || listData.archiveWarning || !Array.isArray(listData.followerNames)) { report(listData && listData.archiveWarning || 'Önce tüm zamanları içeren takipçi JSON ZIP’ini yükle.'); return; }
     const runList = activeTab;
     if (runList === 'protected') return;
+    if (!listData || !Array.isArray(listData.followingNames) || (runList !== 'all' && (listData.archiveWarning || !Array.isArray(listData.followerNames)))) { report(listData && runList !== 'all' && listData.archiveWarning || 'Önce tüm zamanları içeren takipçi JSON ZIP’ini yükle.'); return; }
     let usernames;
     try {
-      usernames = runList === 'frozen'
+      usernames = runList === 'all'
+        ? allItems().map(item => item.name)
+        : runList === 'frozen'
         ? frozenItems(true).map(item => item.name)
         : !panel.querySelector('[data-manual]').open
           ? queueItems().map(item => item.name)
           : [...new Set(panel.querySelector('[data-manual] textarea').value.split(/[\s,;]+/).filter(Boolean).map(parseName))].filter(name => !protectedNow(name) && eligibleNow(name) && !Object.prototype.hasOwnProperty.call(frozenAccounts, name));
     } catch (e) { report(e.message); return; }
-    if (!usernames.length) { report(runList === 'frozen' ? 'Bu bölümde yeniden denenebilecek uygun hesap yok.' : 'İşlem listesi boş. ZIP yükle veya Elle kullanıcı listesi gir bölümünü aç.'); return; }
+    if (!usernames.length) { report(runList === 'frozen' ? 'Bu bölümde yeniden denenebilecek uygun hesap yok.' : runList === 'all' ? 'Takipten çıkarılacak hesap yok.' : 'İşlem listesi boş. ZIP yükle veya Elle kullanıcı listesi gir bölümünü aç.'); return; }
+    if (runList === 'all' && !window.confirm(localize(`${usernames.length} hesabın tamamı takipten çıkarılacak. Korunan ${Object.keys(storageGet(protectedKey, {})).length} hesap atlanacak. Bu işlem geri alınamaz. Devam edilsin mi?`))) return;
+    const claimMode = runList === 'all' || (runList === 'frozen' && usernames.some(name => frozenAccounts[name]?.allMode)) ? 'all' : 'candidates';
     queueStatus.textContent = '';
     try {
-      if (!await bridge.claim()) throw new Error('Başka bir Instagram sekmesinde işlem sürüyor. Önce oradaki işlemi durdur.');
+      if (!await bridge.claim(claimMode)) throw new Error('Başka bir Instagram sekmesinde işlem sürüyor. Önce oradaki işlemi durdur.');
     } catch (error) {
       queueStatus.textContent = localize(error.message);
       report(error.message);
@@ -669,7 +716,7 @@
     try {
       for (const username of usernames) {
         if (!running) break;
-        if (!eligibleNow(username)) { report(username + ': arşivde uygun aday değil; atlandı.'); completed++; recordOutcome({state:'skipped'}); updateEstimate(); continue; }
+        if (!runEligible(username, runList)) { report(username + ': arşivde uygun aday değil; atlandı.'); completed++; recordOutcome({state:'skipped'}); updateEstimate(); continue; }
         if (protectedNow(username)) { report(username + ': korunan hesap, atlandı.'); completed++; recordOutcome({state: 'skipped', outcome: 'protected'}); updateEstimate(); continue; }
         try {
           await bridge.verifyCandidate(username);

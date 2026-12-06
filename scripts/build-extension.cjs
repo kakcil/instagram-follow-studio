@@ -49,7 +49,7 @@ replace("        : [...new Set(panel.querySelector('textarea').value",
   "        : !panel.querySelector('[data-manual]').open\n          ? queueItems().map(item => item.name)\n          : [...new Set(panel.querySelector('textarea').value");
 replace("    if (runList === 'queue') {", `    queueStatus.textContent = '';
     try {
-      if (!await bridge.claim()) throw new Error('Başka bir Instagram sekmesinde işlem sürüyor. Önce oradaki işlemi durdur.');
+      if (!await bridge.claim(claimMode)) throw new Error('Başka bir Instagram sekmesinde işlem sürüyor. Önce oradaki işlemi durdur.');
     } catch (error) {
       queueStatus.textContent = localize(error.message);
       report(error.message);

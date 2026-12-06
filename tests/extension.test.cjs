@@ -826,6 +826,75 @@ test('Start processes the entire current ZIP list with no per-account selection'
   assert.equal(env.local[relationshipsKey], undefined, 'Starting from the ZIP must not scan follower lists');
 });
 
+test('Everyone tab unfollows followers too, skips protected accounts and accepts manual protection', async t => {
+  const names = ['fixture_mutual', 'fixture_candidate', 'fixture_protected', 'fixture_manual', 'fixture_late'];
+  const env = environment({[cacheKey]: {items: [{name: 'fixture_candidate', timestamp: 2}], importedAt: 123, filename: 'fixture.zip',
+    followingNames: names, followerNames: ['fixture_mutual'], following: names.length, followers: 1},
+    'follow-studio-protected': {fixture_protected: {name: 'fixture_protected'}}});
+  const {dom, w, panel} = await app(env, undefined, 1, 'tr');
+  t.after(() => dom.window.close());
+  panel.querySelector('[data-open]').click();
+  panel.querySelector('#studio-tab-unfollow').click();
+  panel.querySelector('[data-tab="all"]').click();
+  const shown = () => [...panel.querySelectorAll('[data-results] .account-info a')].map(link => link.textContent.slice(1)).sort();
+  assert.deepEqual(shown(), ['fixture_candidate', 'fixture_late', 'fixture_manual', 'fixture_mutual']);
+  assert.equal(panel.querySelector('[data-results] .remove'), null, 'Everyone offers only Protect, not per-run removal');
+  assert.equal(panel.querySelector('[data-protect]').hidden, true);
+
+  panel.querySelector('[data-tab="protected"]').click();
+  assert.equal(panel.querySelector('[data-protect]').hidden, false);
+  panel.querySelector('[data-protect-input]').value = 'bad/name';
+  panel.querySelector('[data-protect-form]').onsubmit(new w.Event('submit'));
+  assert.equal(env.local['follow-studio-protected'].fixture_manual, undefined);
+  panel.querySelector('[data-protect-input]').value = '@fixture_manual, https://www.instagram.com/fixture_outside/';
+  panel.querySelector('[data-protect-form]').onsubmit(new w.Event('submit'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(env.local['follow-studio-protected'].fixture_manual.manual, true);
+  assert.ok(env.local['follow-studio-protected'].fixture_outside, 'Accounts outside the ZIP can be protected in advance');
+  assert.equal(panel.querySelector('[data-p-badge]').textContent, '3');
+
+  panel.querySelector('[data-tab="all"]').click();
+  assert.deepEqual(shown(), ['fixture_candidate', 'fixture_late', 'fixture_mutual']);
+  panel.querySelector('[data-mode]').value = 'background';
+  panel.querySelector('#wait-seconds').value = '0';
+  const prompts = [];
+  w.confirm = message => { prompts.push(message); return prompts.length > 1; };
+  await panel.querySelector('[data-start]').onclick();
+  assert.equal(env.local[jobKey], undefined, 'Cancelling the confirmation starts nothing');
+  assert.match(prompts[0], /3 hesabın tamamı takipten çıkarılacak\. Korunan 3 hesap atlanacak/);
+  const attempted = [];
+  env.onCreated(() => {
+    const job = env.local[jobKey];
+    attempted.push(job.username);
+    // Protect an account mid-run; it must be skipped before its turn.
+    if (attempted.length === 1) void env.storage.local.set({'follow-studio-protected': {...env.local['follow-studio-protected'], fixture_late: {name: 'fixture_late'}}});
+    void env.storage.local.set({[jobKey]: {...job, state: 'done', outcome: 'unfollowed', message: 'Synthetic result'}});
+  });
+  panel.querySelector('[data-sort]').value = 'desc';
+  await panel.querySelector('[data-start]').onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(attempted, ['fixture_candidate', 'fixture_mutual'], 'Everyone includes followers; fixture_late was protected mid-run');
+  assert.equal(env.local['follow-studio-run-summary'].protected, 1);
+  assert.ok(!attempted.includes('fixture_protected') && !attempted.includes('fixture_manual'));
+  assert.equal(env.local['follow-studio-run-summary'].list, 'all');
+  assert.deepEqual(shown().filter(name => attempted.includes(name)), []);
+});
+
+test('background accepts followers only for an explicit unfollow-everyone run and still rejects protected accounts', async () => {
+  const env = environment({[cacheKey]: {followingNames: ['fixture_mutual'], followerNames: ['fixture_mutual'],
+    archiveWarning: 'Date-ranged export'}, 'follow-studio-protected': {}});
+  assert.equal((await env.send({type: 'studio-claim'})).ok, false, 'Candidate runs still need a complete archive');
+  assert.equal((await env.send({type: 'studio-claim', mode: 'all'})).claimed, true);
+  assert.equal((await env.send({type: 'studio-verify-candidate', username: 'fixture_mutual'})).ok, true);
+  assert.equal((await env.send({type: 'studio-verify-candidate', username: 'fixture_stranger'})).outcome, 'follower');
+  await env.storage.local.set({'follow-studio-protected': {fixture_mutual: {name: 'fixture_mutual'}}});
+  assert.equal((await env.send({type: 'studio-verify-candidate', username: 'fixture_mutual'})).outcome, 'protected');
+  await env.send({type: 'studio-release'});
+  await env.storage.local.set({'follow-studio-protected': {}, [cacheKey]: {followingNames: ['fixture_mutual'], followerNames: ['fixture_mutual']}});
+  assert.equal((await env.send({type: 'studio-claim'})).claimed, true);
+  assert.equal((await env.send({type: 'studio-verify-candidate', username: 'fixture_mutual'})).outcome, 'follower');
+});
+
 test('ZIP-based runs require valid archive data and stop on archive or Instagram account changes', async () => {
   const name = 'fixture_target';
   const archive = {items: [{name}], importedAt: 123, filename: 'fixture.zip', followingNames: [name], followerNames: []};

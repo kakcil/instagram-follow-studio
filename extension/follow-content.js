@@ -342,6 +342,7 @@ globalThis.FollowStudioQueue = (() => {
       .studio-legacy .row-action:hover{background:#303030;color:#fff}
       .studio-legacy :is(.file-caption,.note,.status,.estimate,.activity pre,summary,.tabs button,.settings label,.seconds,.manual-hint,.date){color:#b3b3b3}
       .studio-legacy .dot{background:#bcbcbc;box-shadow:none}
+      .studio-legacy .protect-form input{background:#191919;border-color:#343434}
     `;
     panel.append(style);
 

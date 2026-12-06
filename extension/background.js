@@ -16,8 +16,10 @@ async function session() { return (await chrome.storage.session.get(sessionKey))
 async function save(state) { await chrome.storage.session.set({[sessionKey]: state}); }
 async function alive(tabId) { try { await chrome.tabs.get(tabId); return true; } catch { return false; } }
 
-function validUnfollowArchive(archive) {
-  return !archive?.archiveWarning && Array.isArray(archive?.followerNames) && Array.isArray(archive.followingNames);
+// "all" unfollows every followed account, so it needs only the following list.
+function validUnfollowArchive(archive, mode) {
+  if (!Array.isArray(archive?.followingNames)) return false;
+  return mode === 'all' || (!archive.archiveWarning && Array.isArray(archive.followerNames));
 }
 
 const unfollowDataKeys = ['follow-studio-cache', 'follow-studio-protected'];
@@ -28,13 +30,13 @@ async function verifyUnfollowCandidate(sender, state, username, data) {
   if (!run || !sameFollowAccount(run.account, account)) throw new Error('Instagram hesabı işlem sırasında değişti.');
   const records = data || await chrome.storage.local.get(unfollowDataKeys);
   const archive = records['follow-studio-cache'];
-  if (!validUnfollowArchive(archive) || archive.importedAt !== run.archiveAt || archive.filename !== run.filename) {
+  if (!validUnfollowArchive(archive, run.mode) || archive.importedAt !== run.archiveAt || archive.filename !== run.filename) {
     throw new Error('ZIP arşivi işlem sırasında değişti. Kuyruğu yeniden başlat.');
   }
   if (Object.hasOwn(records['follow-studio-protected'] || {}, username)) {
     throw Object.assign(new Error('Korunan hesap, atlandı.'), {outcome: 'protected'});
   }
-  if (archive.followerNames.includes(username) || !archive.followingNames.includes(username)) {
+  if (!archive.followingNames.includes(username) || (run.mode !== 'all' && archive.followerNames.includes(username))) {
     throw Object.assign(new Error('ZIP takipçi doğrulaması başarısız; işlem yapılmadı.'), {outcome: 'follower'});
   }
 }
@@ -87,9 +89,10 @@ async function handle(message, sender) {
     if ((await readFollowQueue()).running) throw new Error('Takip kuyruğunu önce durdur.');
     if ((await readDmQueue())?.running) throw new Error('Önce mesaj işlemini durdur.');
     const archive = (await chrome.storage.local.get('follow-studio-cache'))['follow-studio-cache'];
-    if (!validUnfollowArchive(archive)) throw new Error('Önce tüm zamanları içeren takipçi JSON ZIP’ini yükle.');
+    const mode = message.mode === 'all' ? 'all' : 'candidates';
+    if (!validUnfollowArchive(archive, mode)) throw new Error('Önce tüm zamanları içeren takipçi JSON ZIP’ini yükle.');
     const account = await senderFollowAccount(sender);
-    state.unfollowRun = {account, archiveAt: archive.importedAt, filename: archive.filename};
+    state.unfollowRun = {account, archiveAt: archive.importedAt, filename: archive.filename, mode};
     state.owner = tabId;
     await save(state);
     return {claimed: true};
