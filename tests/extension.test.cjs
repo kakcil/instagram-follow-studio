@@ -261,6 +261,17 @@ test('already loaded Instagram avatars are captured without requesting pages or 
   assert.equal(env.local[jobKey], undefined);
 });
 
+test('an Instagram login page saved under a .zip name gets a re-download hint instead of a ZIP error', async t => {
+  const env = environment();
+  const {dom, panel, w} = await app(env);
+  t.after(() => dom.window.close());
+  const page = '<!DOCTYPE html><html lang="en"><head><title>Instagram</title></head><body>' + 'x'.repeat(70000) + '</body></html>';
+  await panel.querySelector('[data-zip]').onchange({target: {files: [new w.File([page], 'instagram-fixture.zip')]}});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(panel.querySelector('[data-caption]').textContent, /giriş veya şifre sayfası/);
+  assert.equal(env.local[cacheKey], undefined);
+});
+
 test('unfollow ZIP keeps the newest known follow date if a username appears twice', async t => {
   const env = environment();
   const {dom, panel, w} = await app(env);

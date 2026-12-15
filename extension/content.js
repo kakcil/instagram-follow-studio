@@ -466,7 +466,12 @@
     for (let i = view.byteLength - 22; i >= 0; i--) {
       if (view.getUint32(i, true) === 0x06054b50 && i + 22 + view.getUint16(i + 20, true) === view.byteLength) { end = i; break; }
     }
-    if (end < 0) throw new Error('Geçerli ZIP dizini bulunamadı.');
+    if (end < 0) {
+      // Download managers without the Instagram session save the login/password page under the .zip name.
+      const head = new TextDecoder().decode(await read(file.slice(0, 512))).trimStart().toLowerCase();
+      if (head.startsWith('<!doctype html') || head.startsWith('<html')) throw new Error('Bu dosya ZIP değil, Instagram’ın giriş veya şifre sayfası indirilmiş. İndirme bağlantısını Instagram’a giriş yaptığın tarayıcıda, indirme yöneticisi kullanmadan aç; şifre sorarsa gir ve ZIP’i yeniden indir.');
+      throw new Error('Geçerli ZIP dizini bulunamadı.');
+    }
     const count = view.getUint16(end + 10, true);
     const length = view.getUint32(end + 12, true);
     const offset = view.getUint32(end + 16, true);

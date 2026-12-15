@@ -381,6 +381,7 @@ globalThis.FollowStudioI18n = (() => {
     "Dosya okunamadı: ZIP’i yerel bir klasöre kopyalayıp yeniden seç.": "Could not read the file. Copy the ZIP to a local folder and select it again.",
     "ZIP dosyasına erişilemedi.": "Could not access the ZIP file.",
     "Geçerli ZIP dizini bulunamadı.": "Could not find a valid ZIP directory.",
+    "Bu dosya ZIP değil, Instagram’ın giriş veya şifre sayfası indirilmiş. İndirme bağlantısını Instagram’a giriş yaptığın tarayıcıda, indirme yöneticisi kullanmadan aç; şifre sorarsa gir ve ZIP’i yeniden indir.": "This file is not a ZIP. Instagram’s login or password page was downloaded instead. Open the download link in the browser where you are signed in to Instagram, without a download manager. Enter your password if asked, then download the ZIP again.",
     "ZIP64 desteklenmiyor; yalnızca takipçi JSON dosyalarını normal ZIP olarak sıkıştır.": "ZIP64 is unsupported. Compress only the follower JSON files in a standard ZIP.",
     "ZIP dizini geçersiz veya çok büyük.": "The ZIP directory is invalid or too large.",
     "ZIP dosya dizini bozuk.": "The ZIP directory is damaged.",
