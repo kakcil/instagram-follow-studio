@@ -17,8 +17,28 @@ globalThis.FollowStudioMessages = (() => {
   const restrictedText = /try again later|we (?:restrict|limit)|too many requests|action blocked|daha sonra tekrar dene|işlem engellendi|çok fazla istek/i;
   const thread = () => location.pathname.match(/^\/direct\/t\/(\d+)\/?$/)?.[1];
   let workerId;
-  const delay = ms => document.hidden && workerId ? send('dm-delay', {id: workerId, ms}) :
-    new Promise(resolve => setTimeout(resolve, ms));
+  // Set while a job runs in the user's own tab, which may be in the background.
+  let chatTab = null;
+
+  // Browsers also hold back scroll events in a background tab.
+  function pulse() {
+    const {scroller, top} = chatTab;
+    if (scroller?.isConnected && scroller.scrollTop !== top) {
+      chatTab.top = scroller.scrollTop;
+      scroller.dispatchEvent(new Event('scroll'));
+    }
+    document.dispatchEvent(new Event('follow-studio-pulse'));
+  }
+
+  async function delay(ms) {
+    if (!workerId || (!document.hidden && !chatTab)) return new Promise(resolve => setTimeout(resolve, ms));
+    if (!chatTab) return send('dm-delay', {id: workerId, ms});
+    for (let left = ms; left > 0; left -= 100) {
+      pulse();
+      await send('dm-delay', {id: workerId, ms: Math.min(left, 100)});
+    }
+    pulse();
+  }
   const normalize = value => (value || '').trim().replace(/\s+/g, ' ').toLowerCase().replace(/i\u0307/g, 'i');
   const visible = element => Boolean(element?.getClientRects().length && !element.closest('[hidden],[aria-hidden="true"]'));
   const usable = element => visible(element) && !element.disabled && element.getAttribute('aria-disabled') !== 'true';
@@ -302,20 +322,27 @@ globalThis.FollowStudioMessages = (() => {
     return url.origin === location.origin ? url.pathname.match(/^\/([a-z0-9._]+)\/?$/i)?.[1].toLowerCase() : null;
   }
 
-  function recipientMatches(username) {
+  function recipientLinks() {
     const list = conversation();
-    if (!list) return false;
+    if (!list) return [];
     // Only inspect conversation headers, never profile links inside messages.
     const scope = list.closest('main, [role="main"]');
-    if (!scope) return false;
+    if (!scope) return [];
     const headers = [...scope.querySelectorAll('header, [role="banner"], [data-pagelet="IGDThreadHeader"]')]
       .filter(header => !header.contains(list) && !list.contains(header) && visible(header));
     const namedProfileLinks = [...scope.querySelectorAll('a[href][aria-label]')].filter(link => !list.contains(link) &&
       /^(open the profile page of |.+ profil sayfasını aç$)/i.test(link.getAttribute('aria-label')));
-    const headerProfiles = new Set([...namedProfileLinks,
-      ...headers.flatMap(header => [...header.querySelectorAll('a[href]')])]
-      .filter(visible).map(profilePath).filter(Boolean));
-    return headerProfiles.size === 1 && headerProfiles.has(username);
+    return [...namedProfileLinks, ...headers.flatMap(header => [...header.querySelectorAll('a[href]')])]
+      .filter(link => visible(link) && profilePath(link));
+  }
+
+  function conversationRecipient(links = recipientLinks()) {
+    const profiles = new Set(links.map(profilePath));
+    return profiles.size === 1 ? [...profiles][0] : null;
+  }
+
+  function recipientMatches(username) {
+    return Boolean(username) && conversationRecipient() === username;
   }
 
   async function resolve(id, username) {
@@ -459,8 +486,10 @@ globalThis.FollowStudioMessages = (() => {
     return true;
   }
 
-  async function work(id, expected, preview = false, username, options = {messages: true}) {
+  async function work(id, expected, preview = false, username, options = {messages: true}, inPlace = false) {
     workerId = id;
+    chatTab = inPlace ? {scroller: null, top: undefined} : null;
+    let waiting = false;
     const check = async () => { requireThread(expected); await send('dm-check', {id}); };
     try {
       let root;
@@ -472,11 +501,13 @@ globalThis.FollowStudioMessages = (() => {
         return messageRows(scroller).length ||
           /^(no messages yet|henüz mesaj yok)[.!]?$/i.test(normalize(root.textContent));
       }, expected, 45000, 'list');
+      if (inPlace && !recipientMatches(username)) stop('recipient');
       // Instagram restores the last reading position, which may be in the
       // middle of the conversation. Always begin with the newest messages.
       scroller.scrollTop = getComputedStyle(scroller).flexDirection === 'column-reverse' ?
         0 : Math.max(0, scroller.scrollHeight - scroller.clientHeight);
       await delay(1400);
+      if (inPlace) chatTab.scroller = scroller;
       let idleChecks = 0;
       let edgeRetries = 0;
       let retryFrom;
@@ -489,11 +520,16 @@ globalThis.FollowStudioMessages = (() => {
         (options.reactions && belongsToRecipient(item, username) && checkedReactions.get(item) !== item.textContent && reactionBadge(item)));
       while (true) {
         await check();
+        if (waiting && !document.hidden) {
+          waiting = false;
+          await send('dm-waiting', {id, waiting: false});
+        }
         const currentRoot = await waitFor(conversation, expected, 35000, 'list');
         const currentScroller = scrollContainer(currentRoot);
         if (currentRoot !== root || currentScroller !== scroller) {
           root = currentRoot;
           scroller = currentScroller;
+          if (inPlace) chatTab.scroller = scroller;
           idleChecks = 0;
           edgeRetries = 0;
           retryFrom = undefined;
@@ -573,6 +609,15 @@ globalThis.FollowStudioMessages = (() => {
           retryFrom = after;
           scroller.scrollTop = after.top + step;
           await delay(850);
+          continue;
+        }
+        if (inPlace && document.hidden) {
+          // Everything loaded has been handled. Only a visible tab can confirm
+          // that Instagram has no older messages left to load.
+          if (!waiting) await send('dm-waiting', {id, waiting: true});
+          waiting = true;
+          idleChecks = 0;
+          edgeRetries = 0;
           continue;
         }
         const empty = /^(no messages yet|henüz mesaj yok)[.!]?$/i.test(normalize(root.textContent));
@@ -689,5 +734,160 @@ globalThis.FollowStudioMessages = (() => {
     return view;
   }
 
-  return {createView, resolve, work};
+  // Controls over the header of the open one-to-one chat. The recipient comes
+  // from the header, and the job runs in this tab.
+  function attachChatBar(panel) {
+    const bar = document.createElement('div');
+    bar.className = 'dm-chat-bar';
+    bar.hidden = true;
+    bar.innerHTML = `
+      <style>
+        .dm-chat-bar{position:fixed;z-index:1;display:flex;align-items:center;gap:8px;font:13px system-ui,sans-serif}
+        .dm-chat-bar button{border:0;border-radius:8px;padding:8px 12px;font:600 13px system-ui,sans-serif;white-space:nowrap;cursor:pointer;background:#363a45;color:#fff}
+        .dm-chat-bar button[data-chat-start]{background:#4a5df9}
+        .dm-chat-bar button.armed,.dm-chat-bar button[data-chat-stop]{background:#d9304f}
+        .dm-chat-bar button:disabled{opacity:.5;cursor:default}
+        .dm-chat-bar [role=status]{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#1c1f27;color:#fff;border-radius:8px;padding:6px 9px}
+        .dm-chat-bar [role=status]:empty{display:none}
+      </style>
+      <button type="button" data-chat-start></button>
+      <button type="button" data-chat-reactions></button>
+      <button type="button" data-chat-stop></button>
+      <span role="status"></span>`;
+    panel.append(bar);
+    const find = selector => bar.querySelector(selector);
+    const start = find('[data-chat-start]');
+    const reactions = find('[data-chat-reactions]');
+    const stopButton = find('[data-chat-stop]');
+    const status = find('[role=status]');
+    reactions.textContent = localize('Yalnızca tepkileri kaldır');
+    stopButton.textContent = localize('Durdur');
+    let shown = null;
+    let job = null;
+    let armed = null;
+    let armedTimer;
+    let failure = '';
+    let pending = false;
+    let revision = 0;
+
+    function render() {
+      const own = job?.thread === shown ? job : null;
+      const running = Boolean(own?.running);
+      start.hidden = reactions.hidden = running;
+      stopButton.hidden = !running;
+      start.disabled = reactions.disabled = pending || Boolean(job?.running);
+      stopButton.disabled = pending;
+      start.classList.toggle('armed', Boolean(armed));
+      start.textContent = localize(armed ? 'Emin misin? Geri alınamaz' : 'Mesajları ve tepkileri kaldır');
+      const parts = [];
+      if (failure) parts.push(localize(failure));
+      else if (own) {
+        // Counts come first so that a long status cannot truncate them.
+        if (own.count) parts.push(localize(own.count + ' mesaj geri alındı'));
+        if (own.reactions) parts.push(localize(own.reactions + ' tepki kaldırıldı'));
+        parts.push(localize(own.status));
+      } else if (job?.running) parts.push(localize('Bir mesaj işlemi zaten çalışıyor.'));
+      status.textContent = status.title = parts.join(' · ');
+    }
+
+    function disarm() {
+      clearTimeout(armedTimer);
+      armed = null;
+    }
+
+    async function refresh() {
+      const current = ++revision;
+      try {
+        const response = await send('dm-state');
+        if (current !== revision) return;
+        job = response.job;
+      } catch (error) {
+        if (current !== revision) return;
+        failure = error.message;
+      }
+      render();
+    }
+
+    function place() {
+      if (document.hidden) return;
+      const current = thread() || null;
+      if (current !== shown) {
+        shown = current;
+        failure = '';
+        disarm();
+        render();
+        if (shown) void refresh();
+      }
+      const links = shown ? recipientLinks() : [];
+      bar.hidden = !conversationRecipient(links) ||
+        (visibleDialogs().length > 0 && !(job?.running && job.thread === shown));
+      if (bar.hidden) return;
+      const list = conversation().getBoundingClientRect();
+      const boxes = links.map(link => link.getBoundingClientRect());
+      const header = boxes.reduce((first, box) => box.top < first.top ? box : first);
+      const middle = header.top + header.height / 2;
+      const nameEnd = Math.max(...boxes.filter(box => box.top <= middle && box.bottom >= middle).map(box => box.right));
+      const width = bar.offsetWidth;
+      const min = nameEnd + 16;
+      // Leave room for Instagram's call, video and info buttons.
+      const max = list.right - 160 - width;
+      const fits = min <= max;
+      const center = (list.left + list.right - width) / 2;
+      bar.style.left = Math.max(8, fits ? Math.min(max, Math.max(min, center)) : center) + 'px';
+      bar.style.top = (fits ? middle - bar.offsetHeight / 2 : Math.max(list.top, header.bottom) + 12) + 'px';
+    }
+
+    async function change(type, data) {
+      if (pending) return;
+      pending = true;
+      failure = '';
+      disarm();
+      render();
+      try {
+        const started = await send(type, data);
+        if (type === 'dm-start') {
+          const run = () => work(started.id, data.thread, false, data.username, started.options, true);
+          // Browsers do not freeze a background tab that holds a lock.
+          if (navigator.locks) void navigator.locks.request('follow-studio-dm-' + started.id, run);
+          else void run();
+        }
+      } catch (error) {
+        failure = error.message;
+      }
+      await refresh();
+      pending = false;
+      render();
+    }
+
+    function target() {
+      const username = conversationRecipient();
+      return username && thread() === shown ? {username, thread: shown} : null;
+    }
+
+    start.onclick = () => {
+      const chat = target();
+      if (!chat || start.disabled) return;
+      if (armed?.thread === chat.thread && armed.username === chat.username) {
+        return change('dm-start', {confirmed: true, removeReactions: true, ...chat});
+      }
+      disarm();
+      armed = chat;
+      armedTimer = setTimeout(() => { disarm(); render(); }, 5000);
+      render();
+    };
+    reactions.onclick = () => {
+      const chat = target();
+      if (chat && !reactions.disabled) return change('dm-start', {removeReactions: true, ...chat});
+    };
+    stopButton.onclick = () => change('dm-stop');
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes[queueKey] && shown) void refresh();
+    });
+    // Instagram changes chats without loading a page or notifying the extension.
+    setInterval(place, 500);
+    addEventListener('resize', place);
+    place();
+  }
+
+  return {createView, attachChatBar, resolve, work};
 })();

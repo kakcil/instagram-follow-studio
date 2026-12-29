@@ -15,7 +15,7 @@
   <a href="#need-help">Need help?</a>
 </p>
 
-Follow Studio **v4.3.0** includes a follow queue, an archive-based unfollow list, relationship history, and a tool to unsend your messages in one Instagram conversation.
+Follow Studio **v4.6.1** includes a follow queue, an archive-based unfollow list, relationship history, and a tool to unsend your messages in one Instagram conversation.
 
 **For desktop Chrome and Brave.** The extension follows Instagram’s Turkish or English interface language. You do not need Violentmonkey for the browser extension.
 
@@ -70,8 +70,11 @@ Click **Load unpacked**, then select the extracted **follow-studio** folder.
    ├── manifest.json
    ├── background.js
    ├── bridge.js
+   ├── likes.js
+   ├── likes-page.js
    ├── dm-queue.js
    ├── dm-content.js
+   ├── dm-background-page.js
    ├── i18n.js
    ├── follow-queue.js
    ├── follow-content.js
@@ -186,7 +189,23 @@ The first archive establishes a baseline. After the next upload, **Takipçi list
 
 Dates describe the interval **between two snapshots**, not the exact time or reason a relationship changed. Blocking, account closure, and incomplete source data can affect what appears in a list.
 
+## Remove likes before unfollowing
+
+To unfollow specific accounts without a ZIP, open **Takipten çık → Elle kullanıcı listesi gir**, enter the usernames and press **Başlat**. Without a ZIP the extension cannot tell who follows you, so every unprotected name you enter is unfollowed.
+
+By default, the unfollow list first removes your likes from the account's grid posts and highlight stories, then unfollows. It reads the whole profile through the same requests Instagram's page makes, so hundreds of stories take seconds. Clear the checkbox under the wait time to only unfollow. Likes are removed first because a private profile cannot be read after unfollowing.
+
+If the likes cannot be read or a removal is not confirmed, the account is skipped, its follow status is left as it is, and it stays in the list. Public accounts you already unfollowed are cleaned too; private ones cannot be read. If Instagram restricts the action, the whole run stops. Likes on comments, on active stories outside highlights, and on reels hidden from the grid are not removed.
+
+### Remove likes without unfollowing
+
+Open a profile and press **Tüm beğenilerimi kaldır** (Remove all likes) under the follow button, then press again to confirm. It covers the same posts and highlight stories and never changes the follow status. You can browse Instagram or switch tabs while it runs; reloading or closing the tab ends it, and pressing the button again continues with the remaining likes.
+
 ## Unsend messages in one conversation
+
+Open a one-to-one chat (`instagram.com/direct/t/…`) and use the buttons in its header; no username is needed. **Mesajları ve tepkileri kaldır** (Unsend all and remove reactions) asks for a second click before starting. **Yalnızca tepkileri kaldır** (Remove reactions only) keeps your messages and starts immediately. The job runs in the same tab, without opening a work window, and the header shows progress and a stop button. You can switch to another browser tab while it runs; return to the chat at the end for the final check that no older messages remain. Keep the chat open: switching to another chat, reloading, or closing the tab stops the job. The buttons do not appear in group chats.
+
+You can also start by username, which uses a separate work window:
 
 In **Messages**, enter the other person's Instagram username. Follow Studio opens Instagram's Messages inbox, selects **New message**, searches for the exact username, selects that one recipient, and presses **Chat** to open the conversation. **Unsend messages and remove reactions** unsends messages you sent for everyone and removes reactions you added to the other person's messages. The reaction option is selected by default. Clear it to unsend messages only, or select **Remove reactions only** to keep the messages. **Check chat** looks for the selected action without changing the conversation. Follow Studio verifies the recipient before making changes. Unsent messages cannot be restored.
 

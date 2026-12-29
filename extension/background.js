@@ -30,12 +30,14 @@ async function verifyUnfollowCandidate(sender, state, username, data) {
   if (!run || !sameFollowAccount(run.account, account)) throw new Error('Instagram hesabı işlem sırasında değişti.');
   const records = data || await chrome.storage.local.get(unfollowDataKeys);
   const archive = records['follow-studio-cache'];
-  if (!validUnfollowArchive(archive, run.mode) || archive.importedAt !== run.archiveAt || archive.filename !== run.filename) {
+  if (run.mode !== 'manual' && (!validUnfollowArchive(archive, run.mode) || archive.importedAt !== run.archiveAt || archive.filename !== run.filename)) {
     throw new Error('ZIP arşivi işlem sırasında değişti. Kuyruğu yeniden başlat.');
   }
   if (Object.hasOwn(records['follow-studio-protected'] || {}, username)) {
     throw Object.assign(new Error('Korunan hesap, atlandı.'), {outcome: 'protected'});
   }
+  // Names typed by hand without a ZIP have no archive to be checked against.
+  if (run.mode === 'manual') return;
   if (!archive.followingNames.includes(username) || (run.mode !== 'all' && archive.followerNames.includes(username))) {
     throw Object.assign(new Error('ZIP takipçi doğrulaması başarısız; işlem yapılmadı.'), {outcome: 'follower'});
   }
@@ -89,12 +91,15 @@ async function handle(message, sender) {
     if ((await readFollowQueue()).running) throw new Error('Takip kuyruğunu önce durdur.');
     if ((await readDmQueue())?.running) throw new Error('Önce mesaj işlemini durdur.');
     const archive = (await chrome.storage.local.get('follow-studio-cache'))['follow-studio-cache'];
-    const mode = message.mode === 'all' ? 'all' : 'candidates';
-    if (!validUnfollowArchive(archive, mode)) throw new Error('Önce tüm zamanları içeren takipçi JSON ZIP’ini yükle.');
+    const mode = ['all', 'manual'].includes(message.mode) ? message.mode : 'candidates';
+    if (mode === 'manual' ? archive : !validUnfollowArchive(archive, mode)) throw new Error('Önce tüm zamanları içeren takipçi JSON ZIP’ini yükle.');
     const account = await senderFollowAccount(sender);
-    state.unfollowRun = {account, archiveAt: archive.importedAt, filename: archive.filename, mode};
+    state.unfollowRun = {account, archiveAt: archive?.importedAt, filename: archive?.filename, mode};
     state.owner = tabId;
+    state.ownerDocument = sender.documentId;
     await save(state);
+    // Keep the browser from unloading the tab while the user works elsewhere.
+    try { await chrome.tabs.update(tabId, {autoDiscardable: false}); } catch {}
     return {claimed: true};
   }
   if (message.type === 'studio-verify-candidate') {
@@ -131,6 +136,7 @@ async function handle(message, sender) {
   }
   if (message.type === 'studio-release') {
     if (state.owner === tabId && sender.frameId === 0) {
+      try { await chrome.tabs.update(tabId, {autoDiscardable: true}); } catch {}
       state.owner = null;
       delete state.unfollowRun;
       const workers = Object.entries(state.workers).filter(([, record]) => record.owner === tabId);
@@ -144,6 +150,11 @@ async function handle(message, sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  // Waits run outside the queue so that they never hold up other requests.
+  if (message.type === 'studio-delay' && sender.id === chrome.runtime.id && sender.tab) {
+    setTimeout(() => respond({ok: true}), Math.min(1500, Math.max(0, Number(message.ms) || 0)));
+    return true;
+  }
   operations = operations.then(() => handle(message, sender)).then(
     result => respond({ok: true, ...result}),
     error => respond({ok: false, error: error.message, outcome: error.outcome})
@@ -166,10 +177,19 @@ chrome.action.onClicked.addListener(async current => {
   } catch (error) { console.error('Follow Studio:', error.message); }
 });
 
+// Instagram reports "loading" while moving between its own pages too. The run
+// has only ended if the document that started it is gone.
+async function ownerResponds(state) {
+  if (!state.ownerDocument) return false;
+  try {
+    return (await chrome.tabs.sendMessage(state.owner, {type: 'studio-ping'}, {documentId: state.ownerDocument}))?.ok === true;
+  } catch { return false; }
+}
+
 function cleanup(tabId, navigating = false) {
   operations = operations.then(async () => {
     const state = await session();
-    if (navigating && state.owner !== tabId) return;
+    if (navigating && (state.owner !== tabId || await ownerResponds(state))) return;
     delete state.pendingOpen[tabId]; delete state.workers[tabId];
     if (state.owner === tabId) {
       state.owner = null;
@@ -184,7 +204,8 @@ function cleanup(tabId, navigating = false) {
 }
 chrome.tabs.onRemoved.addListener(tabId => cleanup(tabId));
 chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (change.status === 'loading') cleanup(tabId, true);
+  // The old document can still answer at "loading", so check again at the end.
+  if (change.status) cleanup(tabId, true);
 });
 
 // Keep the computer awake throughout a running queue, including scheduled breaks.
@@ -194,11 +215,11 @@ let powerUpdates = Promise.resolve();
 function refreshFollowPower() {
   powerUpdates = powerUpdates.then(async () => {
     const state = await readFollowQueue();
-    if (state.running) chrome.power.requestKeepAwake('system');
+    if (state.running || (await readDmQueue())?.running) chrome.power.requestKeepAwake('system');
     else chrome.power.releaseKeepAwake();
   }).catch(error => console.error('Follow Studio güç yönetimi:', error.message));
 }
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && Object.prototype.hasOwnProperty.call(changes, 'follow-studio-follow-queue')) refreshFollowPower();
+  if (area === 'local' && ['follow-studio-follow-queue', dmQueueKey].some(key => Object.hasOwn(changes, key))) refreshFollowPower();
 });
 refreshFollowPower();

@@ -59,6 +59,11 @@ async function finishDmQueue(job, status, {keepTab = false} = {}) {
     reviewTabId: keepTab ? tabId : null});
   await chrome.alarms.clear(dmAlarm);
   await restoreDmLayout(job.layout);
+  // An in-place job runs in the user's own tab, which must never be closed.
+  if (job.inPlace) {
+    try { await chrome.tabs.update(tabId, {autoDiscardable: true}); } catch {}
+    return;
+  }
   if (tabId == null || keepTab) return;
   try {
     const tab = await chrome.tabs.get(tabId);
@@ -110,6 +115,12 @@ const dmStopReasons = {
   uncertain: 'Mesaj işlemi durdu: son geri alma işleminin sonucu belirsiz.'
 };
 
+const dmInPlaceStatus = 'Mesaj işlemi bu sohbette çalışıyor.';
+const dmInPlaceReasons = {
+  history: 'En eski mesaj doğrulanamadı. Tarama tamamlanmadı.',
+  message_edge: 'Sınırdaki mesaj görünür alana getirilemedi. Tarama tamamlanmadı.'
+};
+
 async function handleDm(message, sender, unfollowSession) {
   if (sender.frameId !== 0) throw new Error('İşlem ana sekmeden başlatılmalı.');
   const job = await readDmQueue();
@@ -124,8 +135,8 @@ async function handleDm(message, sender, unfollowSession) {
   }
   const sameAccount = sameFollowAccount(job?.account, account);
   if (message.type === 'dm-state') {
-    return {job: sameAccount ? {username: job.username, running: job.running, count: job.count, status: job.status,
-      reactions: job.options?.reactions ? job.reactions : undefined, canShow: job.tabId != null || job.reviewTabId != null} : null};
+    return {job: sameAccount ? {username: job.username, thread: job.thread, running: job.running, count: job.count, status: job.status,
+      reactions: job.options?.reactions ? job.reactions : undefined, canShow: !job.inPlace && (job.tabId != null || job.reviewTabId != null)} : null};
   }
   if (message.type === 'dm-show') {
     const target = job?.tabId ?? job?.reviewTabId;
@@ -154,6 +165,17 @@ async function handleDm(message, sender, unfollowSession) {
     if (job?.running) throw new Error('Bir mesaj işlemi zaten çalışıyor.');
     if ((await readFollowQueue()).running || (unfollowSession.owner !== null && await alive(unfollowSession.owner))) {
       throw new Error('Önce takip veya takipten çıkma kuyruğunu durdur.');
+    }
+    if (message.thread != null) {
+      const current = dmThread((await chrome.tabs.get(tabId)).url || sender.url);
+      if (!current || current !== message.thread || !sender.documentId) throw new Error(dmStopReasons.recipient);
+      const local = {id: crypto.randomUUID(), account, username, preview, options, thread: current, inPlace: true,
+        running: true, count: 0, reactions: 0, layout: null, pending: false, tabId, documentId: sender.documentId,
+        status: dmInPlaceStatus};
+      await saveDmQueue(local);
+      try { await chrome.tabs.update(tabId, {autoDiscardable: false}); } catch {}
+      await refreshDmTimeout();
+      return {id: local.id, options};
     }
     let layout;
     try { layout = await dmWorkLayout(sender.tab.windowId); } catch {}
@@ -190,6 +212,13 @@ async function handleDm(message, sender, unfollowSession) {
     return {};
   }
   if (message.type === 'dm-resume') {
+    if (job.inPlace) {
+      // Reloading the page ends the job instead of resuming deletions.
+      if (job.documentId !== sender.documentId) {
+        await finishDmQueue(job, job.pending ? dmStopReasons.uncertain : 'Mesaj işlemi durduruldu.');
+      }
+      return {};
+    }
     if (!job.thread) {
       if (sender.url === dmWorkerURL(job) || dmThread(sender.url)) {
         await refreshDmTimeout();
@@ -227,6 +256,11 @@ async function handleDm(message, sender, unfollowSession) {
     case 'dm-check':
       await refreshDmTimeout();
       return {};
+    case 'dm-waiting':
+      if (!job.inPlace) throw new Error('Desteklenmeyen istek.');
+      await saveDmQueue({...job, status: message.waiting === true ?
+        'Arka plandaki tarama bitti. Son kontrol için sohbet sekmesine dön.' : dmInPlaceStatus});
+      return {};
     case 'dm-commit':
       if (job.preview) throw new Error('Sohbet kontrolü sırasında mesaj geri alınamaz.');
       if (job.pending) throw new Error(dmStopReasons.uncertain);
@@ -261,7 +295,8 @@ async function handleDm(message, sender, unfollowSession) {
       {
         const error = job.pending || Object.hasOwn(dmStopReasons, message.reason);
         const skipped = Number.isSafeInteger(message.skipped) && message.skipped > 0 ? message.skipped : 0;
-        const status = job.pending ? dmStopReasons.uncertain : error ? dmStopReasons[message.reason] :
+        const status = job.pending ? dmStopReasons.uncertain : error ?
+          (job.inPlace && dmInPlaceReasons[message.reason]) || dmStopReasons[message.reason] :
           skipped ? skipped + ' mesaj geri alınamadı. Diğer mesajların taraması tamamlandı.' : 'Mesaj işlemi tamamlandı.';
         const keepTab = ['history', 'message_edge'].includes(message.reason) || (!job.preview && Boolean(error || skipped));
         await finishDmQueue(job, status, {keepTab});
@@ -275,7 +310,7 @@ async function handleDm(message, sender, unfollowSession) {
 chrome.tabs.onRemoved.addListener((tabId, info) => queueFollowOperation(async () => {
   const job = await readDmQueue();
   if (!job?.running || job.tabId !== tabId) return;
-  if (job.pending || info?.isWindowClosing) {
+  if (job.pending || job.inPlace || info?.isWindowClosing) {
     await finishDmQueue(job, job.pending ? dmStopReasons.uncertain : 'Mesaj işlemi durduruldu.');
     return;
   }
@@ -297,7 +332,7 @@ chrome.alarms.onAlarm.addListener(alarm => {
   queueFollowOperation(async () => {
     const job = await readDmQueue();
     if (!job?.running) return;
-    if (!job.pending && (job.tabId == null || !await alive(job.tabId))) {
+    if (!job.pending && !job.inPlace && (job.tabId == null || !await alive(job.tabId))) {
       await openDmWorker({...job, tabId: null, documentId: null});
       return;
     }

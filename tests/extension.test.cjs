@@ -26,7 +26,7 @@ function environment(initial = {}, browserWindow) {
     windows.push({...browserWindow});
     tabs.get(1).windowId = browserWindow.id;
   }
-  let listener, created, next = 10;
+  let listener, created, next = 10, ownerAlive = false;
   const event = list => ({addListener(fn) { list.push(fn); }});
   const area = (data, name) => ({
     async get(keys) {
@@ -72,6 +72,7 @@ function environment(initial = {}, browserWindow) {
       async create(options) { const tab = {id: next++, ...options}; tabs.set(tab.id, tab); created?.(tab); return tab; },
       async remove(id) { tabs.delete(id); },
       async update(id, values) { return Object.assign(await this.get(id), values); },
+      async sendMessage() { if (!ownerAlive) throw new Error('No receiver'); return {ok: true}; },
       async reload(id) { documents.set(id, (documents.get(id) || 0) + 1); },
       onRemoved: event(removed), onUpdated: event(updated)
     }
@@ -97,7 +98,7 @@ function environment(initial = {}, browserWindow) {
     listener(message, {id: chrome.runtime.id, tab: {id: tabId, windowId: tabs.get(tabId)?.windowId},
       frameId, url, documentId: 'document-' + tabId + '-' + (documents.get(tabId) || 0)}, resolve);
   });
-  return {local, session, storage, send, tabs, updated, removed, alarms, powerCalls, windows, backgroundDelays,
+  return {setOwnerAlive(value) { ownerAlive = value; }, local, session, storage, send, tabs, updated, removed, alarms, powerCalls, windows, backgroundDelays,
     flushPower: () => vm.runInContext('powerUpdates', context),
     setStore(value) { cookieStoreId = value; },
     setAccount(value, notify = false) {
@@ -287,6 +288,225 @@ test('unfollow ZIP keeps the newest known follow date if a username appears twic
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(env.local[cacheKey].following, 1);
   assert.equal(env.local[cacheKey].items[0].timestamp, 20);
+});
+
+function simulateLikes(w, calls, fail) {
+  const connection = (nodes, next) => ({edges: nodes.map(node => ({node})), page_info: {has_next_page: Boolean(next), end_cursor: next || null}});
+  const reels = ['a', 'b', 'c', 'd', 'e', 'f'].map(name => 'highlight:' + name);
+  w.fetch = async (path, options) => {
+    if (!options.body) return {ok: true, status: 200, url: path, text: async () => '{"profile_id":"55"}'};
+    const name = options.body.get('fb_api_req_friendly_name');
+    const variables = JSON.parse(options.body.get('variables'));
+    const reply = (data, status = 200) => ({ok: status === 200, status, url: path, text: async () => JSON.stringify(data)});
+    if (name.includes('ProfilePosts')) return reply({data: {xdt_api__v1__feed__user_timeline_graphql_connection: variables.after ?
+      connection([{pk: '3', has_liked: true}]) : connection([{pk: '1', has_liked: true}, {pk: '2', has_liked: false}], 'next')}});
+    if (name.includes('Tray')) assert.equal(variables.user_id, '55', 'Highlights of the profile being cleaned');
+    if (name.includes('Tray')) return reply({data: {xdt_api__v1__user_id__paginated_highlights_tray_connection: connection(reels.map(id => ({id})))}});
+    if (name.includes('HighlightsPage')) {
+      // Instagram may leave a reel out of a batch; it must be read by itself.
+      const returned = variables.reel_ids.filter(id => variables.reel_ids.length === 1 || id !== 'highlight:b');
+      return reply({data: {xdt_api__v1__feed__reels_media__connection: connection(returned.map(id =>
+        ({id, items: [{pk: 's' + id, has_liked: id === 'highlight:b'}, {pk: 'x' + id, has_liked: false}]})))}});
+    }
+    assert.equal(path, '/api/graphql');
+    if (fail === 'restricted') return reply({message: 'feedback_required', status: 'fail'}, 400);
+    calls.push(name.includes('Story') || name.includes('Stories') ? 'story ' + variables.input.media_id : 'post ' + variables.input.media_id);
+    if (fail === 'empty') return reply({data: {xig_media_unlike: null, xig_unsend_story_like: null}, status: 'ok'});
+    return reply({data: {xig_media_unlike: {media: {has_liked: false}}, xig_unsend_story_like: {status: true}}});
+  };
+}
+
+// Opens the unfollow worker on a followed profile whose Instagram requests are simulated.
+async function likesWorker(t, {fail, enabled = true, following = true} = {}) {
+  const env = environment({[cacheKey]: {items: [{name: 'fixture_candidate', timestamp: 1}],
+    followingNames: ['fixture_candidate'], followerNames: [], followers: 0, following: 1, importedAt: 1, filename: 'a.zip'},
+    'follow-studio-clear-likes': enabled});
+  assert.equal((await env.send({type: 'studio-claim'})).claimed, true);
+  await env.storage.local.set({[jobKey]: {id: 'fixture-job', username: 'fixture_candidate', state: 'running'}});
+  const url = 'https://www.instagram.com/fixture_candidate/?local_unfollow_job=fixture-job';
+  const {tabId} = await env.send({type: 'studio-open-worker', url});
+  const dom = new JSDOM(`<html lang="tr"><body><button id="follow">Takiptesin</button><script type="text/plain">
+    ["DTSGInitialData",[],{"token":"d"}] ["LSD",[],{"token":"l"}] {"IG_USER_EIMU":"17841"} {"profile_id":"55"}</script></body></html>`,
+    {url, runScripts: 'outside-only', pretendToBeVisual: true});
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  const calls = [];
+  w.document.cookie = 'csrftoken=c';
+  w.structuredClone = structuredClone;
+  w.HTMLElement.prototype.getClientRects = () => [{}];
+  Object.defineProperty(w.HTMLElement.prototype, 'innerText', {get() { return this.textContent; }});
+  w.chrome = {storage: env.storage, runtime: {sendMessage: message => env.send(message, tabId, 0, url), onMessage: {addListener() {}}}};
+  const follow = w.document.getElementById('follow');
+  if (!following) follow.textContent = 'Takip et';
+  follow.onclick = () => {
+    const menu = w.document.createElement('button');
+    menu.textContent = 'Takibi bırak';
+    menu.onclick = () => { calls.push('unfollow'); menu.remove(); follow.textContent = 'Takip et'; };
+    w.document.body.append(menu);
+  };
+  simulateLikes(w, calls, fail);
+  for (const filename of JSON.parse(read('manifest.json')).content_scripts[0].js) await w.eval(read(filename));
+  return {job: env.local[jobKey], calls};
+}
+
+test('unfollowing first removes likes from every post page and highlight story', async t => {
+  const {job, calls} = await likesWorker(t);
+  assert.equal(calls.at(-1), 'unfollow');
+  assert.deepEqual(calls.slice(0, -1).sort(), ['post 1', 'post 3', 'story shighlight:b']);
+  assert.equal(job.state, 'done');
+  assert.equal(job.outcome, 'unfollowed');
+  assert.equal(job.message, 'fixture_candidate: takip bırakıldı · 3 beğeni kaldırıldı');
+});
+
+test('an account that is already unfollowed still has its likes removed', async t => {
+  const {job, calls} = await likesWorker(t, {following: false});
+  assert.deepEqual(calls.sort(), ['post 1', 'post 3', 'story shighlight:b']);
+  assert.equal(job.outcome, 'already');
+  assert.equal(job.message, 'fixture_candidate: zaten takip edilmiyor · 3 beğeni kaldırıldı');
+});
+
+test('the profile button removes likes from the open profile without unfollowing', async t => {
+  const env = environment();
+  const {dom, w} = await app(env, 'https://www.instagram.com/fixture_candidate/');
+  t.after(() => dom.window.close());
+  const calls = [];
+  w.document.cookie = 'csrftoken=c';
+  w.HTMLElement.prototype.getClientRects = () => [{}];
+  // The document still carries the ID of a profile visited earlier.
+  w.document.body.insertAdjacentHTML('afterbegin', `<script type="text/plain">["DTSGInitialData",[],{"token":"d"}]
+    ["LSD",[],{"token":"l"}] {"IG_USER_EIMU":"17841"} {"profile_id":"99"}</script>
+    <main><header><h2>fixture_candidate</h2><section><div><button id="follow">Takiptesin</button></div></section></header></main>`);
+  w.document.getElementById('follow').onclick = () => calls.push('unfollow');
+  simulateLikes(w, calls);
+  await new Promise(resolve => setTimeout(resolve, 700));
+  const host = w.document.querySelector('section > #follow-studio-profile-likes');
+  const button = host.shadowRoot.querySelector('button');
+  assert.equal(button.textContent, 'Tüm beğenilerimi kaldır');
+  button.onclick();
+  assert.deepEqual(calls, [], 'The first click only asks for confirmation');
+  await button.onclick();
+  assert.deepEqual(calls.sort(), ['post 1', 'post 3', 'story shighlight:b']);
+  assert.equal(host.shadowRoot.querySelector('span').textContent, '3 beğeni kaldırıldı');
+  button.onclick();
+  const second = button.onclick();
+  button.onclick();
+  await second;
+  assert.equal(calls.length, 3, 'Stopping during the scan removes nothing');
+  assert.match(host.shadowRoot.querySelector('span').textContent, /^Durduruldu/);
+});
+
+test('an unconfirmed or restricted unlike never unfollows, and the option can be turned off', async t => {
+  const empty = await likesWorker(t, {fail: 'empty'});
+  assert.equal(empty.calls.length, 1, 'An empty ok reply is not treated as a removed like');
+  assert.equal(empty.job.state, 'skipped');
+  assert.equal(empty.job.outcome, 'likes_failed');
+  const restricted = await likesWorker(t, {fail: 'restricted'});
+  assert.deepEqual(restricted.calls, []);
+  assert.equal(restricted.job.outcome, 'likes_restricted');
+  const off = await likesWorker(t, {enabled: false});
+  assert.deepEqual(off.calls, ['unfollow']);
+});
+
+test('an Instagram page change keeps a running unfollow while a real reload ends it', async () => {
+  const env = environment({[cacheKey]: {followingNames: ['fixture_candidate'], followerNames: [], importedAt: 1, filename: 'a.zip'}});
+  assert.equal((await env.send({type: 'studio-claim'})).claimed, true);
+  const status = async value => {
+    for (const listener of env.updated) listener(1, {status: value});
+    await env.send({type: 'studio-ready'}, 2);
+    return env.session['follow-studio-session'].owner;
+  };
+  env.setOwnerAlive(true);
+  assert.equal(await status('loading'), 1);
+  assert.equal(await status('complete'), 1);
+  assert.equal((await env.send({type: 'studio-verify-candidate', username: 'fixture_candidate'})).ok, true);
+  env.setOwnerAlive(false);
+  assert.equal(await status('complete'), null);
+});
+
+test('a hidden chat tab runs overdue timers on a pulse and respects cleared ones', t => {
+  const dom = new JSDOM('', {runScripts: 'outside-only'});
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  let now = 0, next = 1, hidden = true;
+  const cleared = [];
+  // Native timers never fire here, as in a heavily throttled tab.
+  Object.assign(w, {setTimeout: () => next++, setInterval: () => next++, clearTimeout: id => cleared.push(id),
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, IntersectionObserver: class {}, ResizeObserver: class {}});
+  w.performance.now = () => now;
+  Object.defineProperty(w.document, 'hidden', {get: () => hidden});
+  w.eval(read('dm-background-page.js'));
+  const calls = [];
+  const pulse = () => w.document.dispatchEvent(new w.Event('follow-studio-pulse'));
+  w.setTimeout(value => { calls.push(value); w.clearTimeout(victim); }, 50, 'first');
+  const victim = w.setTimeout(() => calls.push('cleared'), 60);
+  w.setTimeout(() => calls.push('later'), 500);
+  const interval = w.setInterval(() => calls.push('tick'), 100);
+  pulse();
+  assert.deepEqual(calls, []);
+  now = 120; pulse(); pulse();
+  assert.deepEqual(calls, ['first', 'tick']);
+  assert.ok(cleared.includes(1), 'The native timer cannot run it a second time');
+  now = 230; pulse();
+  w.clearInterval(interval);
+  hidden = false; now = 600; pulse();
+  assert.deepEqual(calls, ['first', 'tick', 'tick'], 'A visible tab keeps native timers');
+  hidden = true; pulse();
+  assert.equal(calls.at(-1), 'later');
+});
+
+test('a message job keeps the computer awake until it stops', async () => {
+  const env = environment();
+  await env.send({type: 'dm-start', confirmed: true, username: 'fixture_target'});
+  await env.flushPower();
+  assert.equal(env.powerCalls.at(-1), 'system');
+  await env.send({type: 'dm-stop'});
+  await env.flushPower();
+  assert.equal(env.powerCalls.at(-1), 'release');
+});
+
+test('names typed by hand run without a ZIP but still skip protected accounts', async t => {
+  const env = environment({'follow-studio-protected': {fixture_protected: {name: 'fixture_protected'}}});
+  const {dom, panel} = await app(env);
+  t.after(() => dom.window.close());
+  panel.querySelector('[data-mode]').value = 'background'; panel.querySelector('#wait-seconds').value = '0';
+  const seen = [];
+  const checks = [];
+  env.onCreated(tab => {
+    const job = env.local[jobKey]; seen.push(job.username);
+    checks.push(env.send({type: 'studio-check', id: job.id, username: job.username}, tab.id, 0, tab.url).then(result => {
+      env.storage.local.set({[jobKey]: {...job, state: 'done', outcome: 'unfollowed', message: 'Synthetic success'}});
+      return result.ok;
+    }));
+  });
+  const textarea = panel.querySelector('[data-manual] textarea');
+  textarea.value = '@fixture_typed fixture_protected';
+  await panel.querySelector('[data-start]').onclick();
+  assert.deepEqual(seen, [], 'A closed manual list starts nothing');
+  panel.querySelector('[data-manual]').open = true;
+  await panel.querySelector('[data-start]').onclick();
+  assert.deepEqual(seen, ['fixture_typed']);
+  assert.deepEqual(await Promise.all(checks), [true]);
+  assert.equal(env.local['follow-studio-run-summary'].unfollowed, 1);
+  const zip = environment({[cacheKey]: {followingNames: ['fixture_mutual'], followerNames: ['fixture_mutual']}});
+  assert.equal((await zip.send({type: 'studio-claim', mode: 'manual'})).ok, false, 'A loaded ZIP keeps its follower check');
+});
+
+test('a like restriction stops the whole unfollow run and keeps the account listed', async t => {
+  const names = ['fixture_candidate', 'fixture_next'];
+  const env = environment({[cacheKey]: {items: names.map(name => ({name, timestamp: 1})),
+    followingNames: names, followerNames: [], followers: 0, following: 2}});
+  const {dom, panel} = await app(env);
+  t.after(() => dom.window.close());
+  assert.equal(panel.querySelector('[data-clear-likes]').checked, true);
+  panel.querySelector('[data-mode]').value = 'background'; panel.querySelector('#wait-seconds').value = '0';
+  const seen = [];
+  env.onCreated(() => {
+    const job = env.local[jobKey]; seen.push(job.username);
+    env.storage.local.set({[jobKey]: {...job, state: 'skipped', outcome: 'likes_restricted', message: 'Synthetic restriction'}});
+  });
+  await panel.querySelector('[data-start]').onclick();
+  assert.equal(seen.length, 1);
+  assert.equal(env.local[cacheKey].items.length, 2);
 });
 
 test('native extension UI works without Monkey and removes successful accounts', async t => {
@@ -699,6 +919,131 @@ test('checking a chat can bind the current tab but cannot commit an unsend', asy
   assert.equal((await send('dm-commit')).ok, false);
   assert.equal((await send('dm-finish', {scrolled: true})).ok, true);
   assert.equal(env.local[dmQueueKey].count, 0);
+});
+
+test('an open chat starts from its header and unsends in the same tab without opening a window', async t => {
+  const env = environment();
+  const {dom, w, panel} = await app(env, dmFixtureThread, 1, 'en');
+  t.after(() => dom.window.close());
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  const place = () => w.dispatchEvent(new w.Event('resize'));
+  const bar = panel.querySelector('.dm-chat-bar');
+  const start = bar.querySelector('[data-chat-start]');
+  const stop = bar.querySelector('[data-chat-stop]');
+  assert.equal(bar.hidden, true, 'No verified chat header yet');
+  w.HTMLElement.prototype.getClientRects = () => [{}];
+  w.document.body.insertAdjacentHTML('beforeend', `<main><header><a href="/fixture_target/">Target</a></header>
+    <div data-pagelet="IGDMessagesList"></div></main>`);
+  const header = w.document.querySelector('header');
+  header.insertAdjacentHTML('beforeend', '<a href="/second_member/">Second</a>');
+  place();
+  assert.equal(bar.hidden, true, 'Ambiguous recipients are not offered');
+  header.lastElementChild.remove();
+  place();
+  await tick();
+  assert.equal(bar.hidden, false);
+  start.onclick();
+  assert.equal(env.local[dmQueueKey], undefined, 'The first click only asks for confirmation');
+  assert.match(start.textContent, /Are you sure/);
+  // Hold the job at its first wait so its running state can be inspected.
+  const timers = [];
+  let hold = true;
+  let elapsed = 0;
+  w.Date.now = () => elapsed;
+  w.setTimeout = (fn, ms) => { elapsed += ms; if (hold) timers.push(fn); else setImmediate(fn); return 0; };
+  w.HTMLElement.prototype.getBoundingClientRect = () => ({top: 0, bottom: 100, height: 100, width: 100, left: 0, right: 100, x: 0, y: 0});
+  const row = w.document.createElement('div');
+  row.setAttribute('role', 'row');
+  row.style.cssText = 'display:flex;justify-content:flex-end';
+  row.innerHTML = '<button aria-label="See more options for message">⋯</button>';
+  w.document.querySelector('[data-pagelet]').append(row);
+  row.firstChild.onclick = () => {
+    w.document.body.insertAdjacentHTML('beforeend', '<div role="menu"><button role="menuitem">Unsend</button></div>');
+    const menu = w.document.body.lastElementChild;
+    menu.firstChild.onclick = () => {
+      menu.remove();
+      w.document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><button>Unsend</button><button>Cancel</button></div>');
+      const dialog = w.document.body.lastElementChild;
+      dialog.firstChild.onclick = () => { dialog.remove(); row.remove(); w.document.querySelector('[data-pagelet]').textContent = 'No messages yet'; };
+    };
+  };
+  await start.onclick();
+  const job = env.local[dmQueueKey];
+  assert.equal(job.username, 'fixture_target');
+  assert.deepEqual({...job.options}, {messages: true, reactions: true});
+  assert.equal(job.tabId, 1);
+  assert.equal(env.windows.length, 0);
+  assert.equal(env.tabs.size, 2);
+  assert.equal(start.hidden, true);
+  assert.equal(stop.hidden, false);
+  hold = false;
+  timers.splice(0).forEach(fn => fn());
+  for (let i = 0; i < 2000 && env.local[dmQueueKey].running; i++) await tick();
+  assert.equal(env.local[dmQueueKey].status, 'Mesaj işlemi tamamlandı.');
+  assert.equal(env.local[dmQueueKey].count, 1);
+  assert.equal(env.tabs.has(1), true, 'The chat tab stays open');
+  assert.equal(env.windows.length, 0);
+});
+
+test('an in-place job never closes, replaces or resumes in the chat tab', async () => {
+  const thread = dmFixtureThread.match(/\/t\/(\d+)/)[1];
+  const begin = async () => {
+    const env = environment();
+    env.tabs.get(1).url = dmFixtureThread;
+    const send = (type, data = {}) => env.send({type, ...data}, 1, 0, dmFixtureThread);
+    assert.equal((await send('dm-start', {confirmed: true, username: 'fixture_target', thread: '999'})).ok, false);
+    assert.equal((await send('dm-start', {confirmed: true, username: 'fixture_target', thread})).ok, true);
+    return {env, send};
+  };
+  const stopped = await begin();
+  await stopped.send('dm-stop');
+  assert.equal(stopped.env.local[dmQueueKey].running, false);
+  assert.equal(stopped.env.tabs.has(1), true);
+  const reloaded = await begin();
+  await reloaded.env.storage.local.set({[dmQueueKey]: {...reloaded.env.local[dmQueueKey], documentId: 'before-reload'}});
+  assert.equal((await reloaded.send('dm-resume')).id, undefined);
+  assert.equal(reloaded.env.local[dmQueueKey].running, false);
+  assert.equal(reloaded.env.tabs.has(1), true);
+  const closed = await begin();
+  closed.env.tabs.delete(1);
+  for (const listener of closed.env.removed) listener(1, {isWindowClosing: false});
+  await closed.env.send({type: 'studio-ready'}, 2);
+  assert.equal(closed.env.local[dmQueueKey].running, false);
+  assert.equal(closed.env.windows.length, 0);
+});
+
+test('a hidden chat tab receives held frames and observer changes only on a pulse', t => {
+  const page = JSON.parse(read('manifest.json')).content_scripts[1];
+  assert.equal(page.world, 'MAIN');
+  assert.equal(page.run_at, 'document_start');
+  const dom = new JSDOM('<div id="target"></div>', {runScripts: 'outside-only'});
+  t.after(() => dom.window.close());
+  const w = dom.window;
+  class Observer { constructor() { this.rootMargin = '0px'; this.thresholds = [0]; } observe() {} unobserve() {} disconnect() {} }
+  Object.assign(w, {requestAnimationFrame: () => 7, cancelAnimationFrame() {},
+    IntersectionObserver: Observer, ResizeObserver: class extends Observer {},
+    DOMRect: class { constructor(x, y, width, height) { Object.assign(this, {x, y, left: x, top: y, right: x + width, bottom: y + height, width, height}); } }});
+  let hidden = false;
+  let top = 5000;
+  Object.defineProperty(w.document, 'hidden', {get: () => hidden});
+  const target = w.document.getElementById('target');
+  target.getClientRects = () => [{}];
+  target.getBoundingClientRect = () => new w.DOMRect(0, top, 10, 10);
+  w.eval(read(page.js[0]));
+  const seen = [];
+  let frames = 0;
+  new w.IntersectionObserver(entries => seen.push(entries[0].isIntersecting)).observe(target);
+  w.requestAnimationFrame(() => frames++);
+  const pulse = () => w.document.dispatchEvent(new w.Event('follow-studio-pulse'));
+  pulse();
+  assert.equal(frames, 0, 'A visible tab keeps native behavior');
+  hidden = true;
+  pulse();
+  top = 10;
+  pulse();
+  pulse();
+  assert.equal(frames, 1);
+  assert.deepEqual(seen, [false, true], 'Unchanged targets are not reported again');
 });
 
 test('a missing Unsend option skips that row, continues and leaves the worker open for review', async t => {

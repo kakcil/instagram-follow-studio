@@ -21,7 +21,12 @@
     photo: profileData.photos?.[item.name] || item.photoUrl,
     followedAt: Math.max(item.timestamp * 1000 || 0, profileData.followedAt?.[item.name] || 0)
   });
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const sleep = async ms => {
+    if (document.hidden) {
+      try { if ((await chrome.runtime.sendMessage({type: 'studio-delay', ms}))?.ok) return; } catch {}
+    }
+    await new Promise(r => setTimeout(r, ms));
+  };
   const key = 'local-unfollow-job';
   const labels = {
     following: ['Following', 'Takiptesin', 'Takip ediliyor'],
@@ -55,26 +60,33 @@
     let stage = 'profile';
     try {
       await progress('Profil düğmesi bekleniyor');
-      const first = await waitFor(() => button(labels.following) || button(labels.follow), 2000);
+      const gone = /page isn.t available|page not found|sayfaya ulaşılamıyor|sayfa bulunamadı/i;
+      await waitFor(() => button(labels.following) || button(labels.follow) || gone.test(document.body.textContent), 15000);
+      if (!button(labels.following) && !button(labels.follow)) throw new Error('Profil düğmesi bulunamadı.');
       await active();
+      let removedLikes = 0;
+      if (storageGet('follow-studio-clear-likes', true)) {
+        removedLikes = (await FollowStudioLikes.clear(username, progress)).removed;
+        await active();
+      }
       if (button(labels.following)) {
         stage = 'unfollow';
         await progress('Following menüsü açılıyor');
-        first.click();
+        button(labels.following).click();
         const second = await waitFor(() => button(labels.unfollow));
         await active();
         await progress('Takip bırakılıyor, sonuç bekleniyor');
         second.click();
         await waitFor(() => button(labels.follow));
         await active();
-        storageSet(key, {...job, state: 'done', outcome: 'unfollowed', message: `${username}: takip bırakıldı`});
+        storageSet(key, {...job, state: 'done', outcome: 'unfollowed', message: `${username}: takip bırakıldı` + (removedLikes ? ` · ${removedLikes} beğeni kaldırıldı` : '')});
       } else {
-        storageSet(key, {...job, state: 'done', outcome: 'already', message: `${username}: zaten takip edilmiyor`});
+        storageSet(key, {...job, state: 'done', outcome: 'already', message: `${username}: zaten takip edilmiyor` + (removedLikes ? ` · ${removedLikes} beğeni kaldırıldı` : '')});
       }
     } catch (error) {
       const current = storageGet(key, null);
       if (current && current.id === token && current.state === 'running')
-        storageSet(key, {...job, state: (error.outcome || stage === 'profile') ? 'skipped' : 'error', outcome: error.outcome || (stage === 'profile' ? 'not_found' : 'error'), message: `${username}: ${error.outcome ? error.message : stage === 'profile' ? 'profil düğmesi 2 saniyede bulunamadı; atlandı' : error.message}`});
+        storageSet(key, {...job, state: (error.outcome || stage === 'profile') ? 'skipped' : 'error', outcome: error.outcome || (stage === 'profile' ? 'not_found' : 'error'), message: `${username}: ${error.outcome ? error.message : stage === 'profile' ? 'profil açılamadı; atlandı' : error.message}`});
     }
     await bridge.flush();
     return;
@@ -108,7 +120,7 @@
   <button class="launcher" data-open>✦ Follow Studio</button>
   <div class="veil" data-veil hidden>
     <section class="dialog" role="region" aria-labelledby="studio-title" tabindex="-1">
-      <header><h1 id="studio-title">Follow Studio <small data-studio-version style="font-size:12px;font-weight:400;color:#aaa">v4.3.0</small></h1><button class="close" data-close aria-label="Paneli kapat">×</button></header>
+      <header><h1 id="studio-title">Follow Studio <small data-studio-version style="font-size:12px;font-weight:400;color:#aaa">v4.6.1</small></h1><button class="close" data-close aria-label="Paneli kapat">×</button></header>
       <div class="body">
         <div class="stats"><div class="stat"><small data-stat-label="first">TAKİPÇİ</small><strong data-followers>—</strong></div><div class="stat"><small data-stat-label="second">TAKİP EDİLEN</small><strong data-following>—</strong></div><div class="stat"><small data-stat-label="third">İŞLEM LİSTESİ</small><strong data-count>0</strong></div></div>
         <p class="note" data-run-note hidden></p>
@@ -116,9 +128,10 @@
         <p class="file-caption" data-caption>ZIP yükle veya son kaydedilen listeyle devam et.</p><button class="secondary" data-reset>Liste hafızasını sıfırla</button>
         <div class="toolbar"><div class="tabs" role="tablist" aria-label="Hesap listeleri"><button data-tab="queue" role="tab" aria-selected="true">Takip bırak <span class="badge" data-q-badge>0</span></button><button data-tab="all" role="tab" aria-selected="false">Herkes <span class="badge" data-a-badge>0</span></button><button data-tab="protected" role="tab" aria-selected="false">Korunanlar <span class="badge" data-p-badge>0</span></button><button data-tab="frozen" role="tab" aria-selected="false">Dondurulmuş hesaplar <span class="badge" data-f-badge>0</span></button></div><select data-sort aria-label="Takip etme tarihine göre sırala"><option value="asc">ASC · Eski → yeni</option><option value="desc">DESC · Yeni → eski</option></select></div>
         <div data-protect hidden><form class="protect-form" data-protect-form><input data-protect-input type="text" aria-label="Korunacak hesaplar" placeholder="@kullanıcı veya profil linki · Birden fazla için boşluk ya da virgül" autocapitalize="none" spellcheck="false"><button class="secondary" type="submit">Korumaya ekle</button></form><p class="manual-hint" data-protect-status role="status"></p></div><p class="manual-hint">Başlat, açık listedeki ZIP adaylarını sırayla işler.</p><p class="manual-hint" data-unfollow-status role="status"></p><div class="list" data-results role="tabpanel"></div><p class="note" data-note>Koru: hesabı kalıcı olarak korur. ×: yalnızca bu listeden çıkarır.</p>
-        <details data-manual><summary>Elle kullanıcı listesi gir</summary><textarea rows="4" aria-label="İşlem listesi" placeholder="@kullanıcı veya profil linki · Her satırda bir hesap"></textarea><p class="manual-hint">Korunan hesaplar elle girilse de işleme alınmaz.</p><button class="secondary" data-list>Listeyi yapıştır</button></details>
+        <details data-manual><summary>Elle kullanıcı listesi gir</summary><textarea rows="4" aria-label="İşlem listesi" placeholder="@kullanıcı veya profil linki · Her satırda bir hesap"></textarea><p class="manual-hint">ZIP yüklü değilse yazdığın hesaplar, seni takip etseler bile takipten çıkarılır. Korunan hesaplar elle girilse de işleme alınmaz.</p><button class="secondary" data-list>Listeyi yapıştır</button></details>
         <div class="settings"><label for="worker-mode">İşlem yöntemi</label><select id="worker-mode" data-mode><option value="iframe">Iframe · Sekme açmadan</option><option value="background">Arka plan sekmesi</option></select></div>
         <div class="settings"><label for="wait-seconds">İşlemler arası bekleme</label><div class="seconds"><input id="wait-seconds" type="number" min="0" value="5" aria-label="Bekleme saniyesi"><span>saniye</span></div></div>
+        <label class="manual-hint"><input type="checkbox" data-clear-likes> Takipten çıkmadan önce gönderilerindeki ve öne çıkan hikâyelerindeki beğenilerimi kaldır.</label>
         <p class="estimate" data-estimate aria-live="polite"></p>
         <details class="activity"><summary>İşlem günlüğü</summary><pre aria-live="polite"></pre></details>
       </div>
@@ -134,7 +147,7 @@
   let total = 0;
   let elapsedOperations = 0;
   function updateEstimate() {
-    const manualCount = new Set(panel.querySelector('[data-manual] textarea').value.split(/[\s,;]+/).filter(Boolean).map(value => { try { return parseName(value); } catch (error) { return value; } }).filter(name => !protectedNow(name) && eligibleNow(name))).size;
+    const manualCount = new Set(panel.querySelector('[data-manual] textarea').value.split(/[\s,;]+/).filter(Boolean).map(value => { try { return parseName(value); } catch (error) { return value; } }).filter(name => !protectedNow(name) && (!listData || eligibleNow(name)))).size;
     const count = activeTab === 'frozen' ? frozenItems(true).length : activeTab === 'all' ? allItems().length : activeTab === 'protected' ? 0 : manualCount;
     const delay = Math.max(0, Number(panel.querySelector('#wait-seconds').value) || 0);
     const remaining = total ? Math.max(0, total - completed) : count;
@@ -190,7 +203,7 @@
   const eligibleNow = name => eligibleFromArchive(listData, name);
   // Unfollowing everyone needs only the following list; follower coverage does not matter.
   const followingNow = name => Boolean(listData && Array.isArray(listData.followingNames) && listData.followingNames.includes(name));
-  const runEligible = (name, list) => list === 'all' ? followingNow(name)
+  const runEligible = (name, list) => list === 'manual' ? true : list === 'all' ? followingNow(name)
     : list === 'frozen' ? eligibleNow(name) || Boolean(frozenAccounts[name]?.allMode && followingNow(name))
     : eligibleNow(name);
   let excluded = new Set(listData && listData.excluded || []);
@@ -396,6 +409,8 @@
     refreshLists(false);
   }
   panel.querySelector('[data-mode]').value = storageGet('follow-studio-mode', 'iframe');
+  panel.querySelector('[data-clear-likes]').checked = storageGet('follow-studio-clear-likes', true);
+  panel.querySelector('[data-clear-likes]').onchange = event => storageSet('follow-studio-clear-likes', event.target.checked);
   panel.querySelector('[data-mode]').onchange = () => storageSet('follow-studio-mode', panel.querySelector('[data-mode]').value);
   panel.querySelector('[data-sort]').value = storageGet('follow-studio-order', 'asc');
   panel.querySelector('[data-sort]').onchange = () => {
@@ -641,20 +656,21 @@
           handle = await bridge.openTab(url);
         }
         const started = Date.now();
-        const deadline = started + 65000;
+        let deadline = started + 65000;
         let lastProgress = '';
         let connected = false;
         while (running && Date.now() < deadline) {
           job = storageGet(key, null);
           if (!job || job.id !== id) return {state: 'skipped', message: username + ': işlem kesildi; atlandı'};
           if (job.progress) connected = true;
-          if (job.progress && job.progress !== lastProgress) { report(`${username}: ${localize(job.progress)}`); lastProgress = job.progress; }
+          if (job.progress && job.progress !== lastProgress) { report(`${username}: ${localize(job.progress)}`); lastProgress = job.progress; deadline = Date.now() + 65000; }
           if (job.state !== 'running') break;
           // Fallback only before the iframe worker acknowledges; it has not clicked anything yet.
           if (mode === 'iframe' && !connected && Date.now() - started >= 12000) break;
           await sleep(250);
         }
         if (!running) return null;
+        job = storageGet(key, null);
         if (job && job.id === id && job.state !== 'running') return job;
         storageSet(key, {id, username, state: 'stopped'});
         await bridge.flush();
@@ -680,12 +696,14 @@
     activity.closest('.studio-unfollow-options').open = true;
     activity.open = true;
     if (loading) return;
-    const runList = activeTab;
+    const runList = activeTab === 'queue' && !listData && panel.querySelector('[data-manual]').open ? 'manual' : activeTab;
     if (runList === 'protected') return;
-    if (!listData || !Array.isArray(listData.followingNames) || (runList !== 'all' && (listData.archiveWarning || !Array.isArray(listData.followerNames)))) { report(listData && runList !== 'all' && listData.archiveWarning || 'Önce tüm zamanları içeren takipçi JSON ZIP’ini yükle.'); return; }
+    if (runList !== 'manual' && (!listData || !Array.isArray(listData.followingNames) || (runList !== 'all' && (listData.archiveWarning || !Array.isArray(listData.followerNames))))) { report(listData && runList !== 'all' && listData.archiveWarning || 'Önce tüm zamanları içeren takipçi JSON ZIP’ini yükle.'); return; }
     let usernames;
     try {
-      usernames = runList === 'all'
+      usernames = runList === 'manual'
+        ? [...new Set(panel.querySelector('[data-manual] textarea').value.split(/[\s,;]+/).filter(Boolean).map(parseName))].filter(name => !protectedNow(name))
+        : runList === 'all'
         ? allItems().map(item => item.name)
         : runList === 'frozen'
         ? frozenItems(true).map(item => item.name)
@@ -695,7 +713,7 @@
     } catch (e) { report(e.message); return; }
     if (!usernames.length) { report(runList === 'frozen' ? 'Bu bölümde yeniden denenebilecek uygun hesap yok.' : runList === 'all' ? 'Takipten çıkarılacak hesap yok.' : 'İşlem listesi boş. ZIP yükle veya Elle kullanıcı listesi gir bölümünü aç.'); return; }
     if (runList === 'all' && !window.confirm(localize(`${usernames.length} hesabın tamamı takipten çıkarılacak. Korunan ${Object.keys(storageGet(protectedKey, {})).length} hesap atlanacak. Bu işlem geri alınamaz. Devam edilsin mi?`))) return;
-    const claimMode = runList === 'all' || (runList === 'frozen' && usernames.some(name => frozenAccounts[name]?.allMode)) ? 'all' : 'candidates';
+    const claimMode = runList === 'manual' ? 'manual' : runList === 'all' || (runList === 'frozen' && usernames.some(name => frozenAccounts[name]?.allMode)) ? 'all' : 'candidates';
     queueStatus.textContent = '';
     try {
       if (!await bridge.claim(claimMode)) throw new Error('Başka bir Instagram sekmesinde işlem sürüyor. Önce oradaki işlemi durdur.');
@@ -735,6 +753,7 @@
         const operationStart = Date.now();
         const job = await runAccount(username);
         if (!running || !job) break;
+        if (job.outcome === 'likes_restricted') running = false;
         elapsedOperations += Date.now() - operationStart; completed++; recordOutcome(job); updateEstimate();
         report(`${localize(job.message)} (${((Date.now() - operationStart) / 1000).toFixed(1)} sn)`);
         if (job.state === 'done') {

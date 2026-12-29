@@ -33,6 +33,52 @@ source = source.replaceAll('      active();', '      await active();');
 replace("        progress('Following menüsü açılıyor');", "        await progress('Following menüsü açılıyor');");
 replace("        progress('Takip bırakılıyor, sonuç bekleniyor');", "        await progress('Takip bırakılıyor, sonuç bekleniyor');");
 replace("state: stage === 'profile' ? 'skipped' : 'error', outcome: stage === 'profile' ? 'not_found' : 'error', message: `${username}: ${stage === 'profile' ? 'profil düğmesi 2 saniyede bulunamadı; atlandı' : error.message}`", "state: (error.outcome || stage === 'profile') ? 'skipped' : 'error', outcome: error.outcome || (stage === 'profile' ? 'not_found' : 'error'), message: `${username}: ${error.outcome ? error.message : stage === 'profile' ? 'profil düğmesi 2 saniyede bulunamadı; atlandı' : error.message}`");
+// Browsers slow a background tab's timers down to one per minute.
+replace("  const sleep = ms => new Promise(r => setTimeout(r, ms));", `  const sleep = async ms => {
+    if (document.hidden) {
+      try { if ((await chrome.runtime.sendMessage({type: 'studio-delay', ms}))?.ok) return; } catch {}
+    }
+    await new Promise(r => setTimeout(r, ms));
+  };`);
+replace("        if (!running) return null;\n        if (job && job.id === id", "        if (!running) return null;\n        job = storageGet(key, null);\n        if (job && job.id === id");
+// A background tab can need far longer than two seconds to show a live profile.
+replace("      const first = await waitFor(() => button(labels.following) || button(labels.follow), 2000);", `      const gone = /page isn.t available|page not found|sayfaya ulaşılamıyor|sayfa bulunamadı/i;
+      await waitFor(() => button(labels.following) || button(labels.follow) || gone.test(document.body.textContent), 15000);
+      if (!button(labels.following) && !button(labels.follow)) throw new Error('Profil düğmesi bulunamadı.');`);
+replace("'profil düğmesi 2 saniyede bulunamadı; atlandı'", "'profil açılamadı; atlandı'");
+// Without a ZIP, names typed by hand are the user's explicit choice.
+replace("filter(name => !protectedNow(name) && eligibleNow(name))).size;", "filter(name => !protectedNow(name) && (!listData || eligibleNow(name)))).size;");
+replace("  const runEligible = (name, list) => list === 'all' ? followingNow(name)", "  const runEligible = (name, list) => list === 'manual' ? true : list === 'all' ? followingNow(name)");
+replace("    const runList = activeTab;", "    const runList = activeTab === 'queue' && !listData && panel.querySelector('[data-manual]').open ? 'manual' : activeTab;");
+replace("    if (!listData || !Array.isArray(listData.followingNames)", "    if (runList !== 'manual' && (!listData || !Array.isArray(listData.followingNames)");
+replace("!Array.isArray(listData.followerNames)))) { report(", "!Array.isArray(listData.followerNames))))) { report(");
+replace("      usernames = runList === 'all'\n", `      usernames = runList === 'manual'
+        ? [...new Set(panel.querySelector('[data-manual] textarea').value.split(/[\\s,;]+/).filter(Boolean).map(parseName))].filter(name => !protectedNow(name))
+        : runList === 'all'
+`);
+replace("    const claimMode = runList === 'all'", "    const claimMode = runList === 'manual' ? 'manual' : runList === 'all'");
+replace('Korunan hesaplar elle girilse de işleme alınmaz.', 'ZIP yüklü değilse yazdığın hesaplar, seni takip etseler bile takipten çıkarılır. Korunan hesaplar elle girilse de işleme alınmaz.');
+// Likes are removed first: a private profile cannot be read after unfollowing.
+// Public profiles are cleaned even if they were unfollowed earlier.
+replace("      if (button(labels.following)) {\n", `      let removedLikes = 0;
+      if (storageGet('follow-studio-clear-likes', true)) {
+        removedLikes = (await FollowStudioLikes.clear(username, progress)).removed;
+        await active();
+      }
+      if (button(labels.following)) {
+`);
+replace("        first.click();", "        button(labels.following).click();");
+replace("message: `${username}: takip bırakıldı`", "message: `${username}: takip bırakıldı` + (removedLikes ? ` · ${removedLikes} beğeni kaldırıldı` : '')");
+replace("message: `${username}: zaten takip edilmiyor`", "message: `${username}: zaten takip edilmiyor` + (removedLikes ? ` · ${removedLikes} beğeni kaldırıldı` : '')");
+replace("        const deadline = started + 65000;", "        let deadline = started + 65000;");
+replace("lastProgress = job.progress; }", "lastProgress = job.progress; deadline = Date.now() + 65000; }");
+replace("        if (!running || !job) break;", `        if (!running || !job) break;
+        if (job.outcome === 'likes_restricted') running = false;`);
+replace('aria-label="Bekleme saniyesi"><span>saniye</span></div></div>', `aria-label="Bekleme saniyesi"><span>saniye</span></div></div>
+        <label class="manual-hint"><input type="checkbox" data-clear-likes> Takipten çıkmadan önce gönderilerindeki ve öne çıkan hikâyelerindeki beğenilerimi kaldır.</label>`);
+replace("  panel.querySelector('[data-mode]').value = storageGet('follow-studio-mode', 'iframe');", `  panel.querySelector('[data-mode]').value = storageGet('follow-studio-mode', 'iframe');
+  panel.querySelector('[data-clear-likes]').checked = storageGet('follow-studio-clear-likes', true);
+  panel.querySelector('[data-clear-likes]').onchange = event => storageSet('follow-studio-clear-likes', event.target.checked);`);
 replace('    return;\n  }\n\n  if (window.top', '    await bridge.flush();\n    return;\n  }\n\n  if (window.top');
 replace('    const closeWorker = () => {\n      if (handle) { try { handle.close(); } catch (error) {} handle = null; }\n    };',
   '    const closeWorker = async () => {\n      if (handle) { try { await handle.close(); } catch (error) {} handle = null; }\n    };');

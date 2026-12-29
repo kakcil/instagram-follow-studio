@@ -2,7 +2,7 @@
 globalThis.FollowStudioBridge = {
   async connect() {
     const keys = new Set(['local-unfollow-job', 'follow-studio-cache', 'follow-studio-protected',
-      'follow-studio-frozen', 'follow-studio-run-summary', 'follow-studio-mode', 'follow-studio-order']);
+      'follow-studio-frozen', 'follow-studio-run-summary', 'follow-studio-mode', 'follow-studio-order', 'follow-studio-clear-likes']);
     const snapshot = await chrome.storage.local.get([...keys]);
     let writes = Promise.resolve();
     let writeError = null;
@@ -26,7 +26,8 @@ globalThis.FollowStudioBridge = {
       await writes;
       if (writeError) throw new Error('Liste kaydedilemedi; işlem yapılmadı: ' + writeError.message);
     };
-    chrome.runtime.onMessage.addListener(message => {
+    chrome.runtime.onMessage.addListener((message, sender, respond) => {
+      if (message.type === 'studio-ping') respond({ok: true});
       if (message.type === 'studio-open') {
         const panel = document.querySelector('#ig-follow-manager')?.shadowRoot;
         if (panel?.querySelector('[data-veil]').hidden) panel.querySelector('[data-open]').click();

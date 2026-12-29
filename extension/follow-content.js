@@ -201,6 +201,7 @@ globalThis.FollowStudioQueue = (() => {
     tabs.setAttribute('aria-label', localize('Follow Studio araçları'));
     const relationshipView = FollowStudioRelationships.createView(panel, readArchive);
     const messagesView = FollowStudioMessages.createView(panel);
+    FollowStudioMessages.attachChatBar(panel);
     const modules = [
       {id: 'follow', title: 'Toplu takip', view: section,
         icon: '<path d="M4 6h10m-10 6h7m-7 6h10m4-9v8m-4-4h8"/>'},
@@ -492,6 +493,7 @@ globalThis.FollowStudioQueue = (() => {
     }
     (window.navigation || window).addEventListener(window.navigation ? 'currententrychange' : 'popstate', refreshProfile);
     void refreshProfile();
+    FollowStudioLikes.attachProfile(currentName, name => profileAction(name)?.el);
 
     quick.onclick = async () => {
       if (updatingProfile) return;
